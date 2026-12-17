@@ -1,22 +1,134 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { LuChevronDown, LuChevronUp, LuCircleCheck } from 'react-icons/lu'
+import Button from '../components/Button.jsx'
 import Card from '../components/Card.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import Field from '../components/Field.jsx'
 import PageHeader from '../components/PageHeader.jsx'
-import { EmptyState } from '../components/states.jsx'
+import StatusBadge from '../components/StatusBadge.jsx'
+import { useToast } from '../components/toastContext.js'
+import { demoStore } from '../data/store.js'
+import CartLines from '../features/billing/CartLines.jsx'
+import Catalogue from '../features/billing/Catalogue.jsx'
+import { addToCart, cartTotal, parsePaid, saveBill } from '../features/billing/cart.js'
 import CustomerLookup from '../features/customers/CustomerLookup.jsx'
+import { paymentStatus } from '../lib/billing.js'
+import { toISODate } from '../lib/dates.js'
+import { formatINR } from '../lib/money.js'
+
+const blank = () => ({ customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
+
+function Row({ label, value, strong }) {
+  return (
+    <div className={`flex justify-between ${strong ? 'text-base font-bold' : 'text-sm'}`}>
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  )
+}
 
 export default function NewBill() {
-  // Held only on this screen, so leaving it discards an unsaved new customer.
-  const [customer, setCustomer] = useState(null)
+  // Held only on this screen, so leaving it discards the cart and any new customer.
+  const [draft, setDraft] = useState(blank)
+  const [errors, setErrors] = useState({})
+  const [saved, setSaved] = useState(null)
+  const [open, setOpen] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const showToast = useToast()
+
+  const change = (changes) => { setDraft((d) => ({ ...d, ...changes })); setErrors({}) }
+  const setLines = (update) => { setDraft((d) => ({ ...d, lines: update(d.lines) })); setErrors({}) }
+
+  const total = cartTotal(draft.lines)
+  const paid = Math.min(parsePaid(draft.paid) ?? 0, total)
+
+  const save = () => {
+    const result = saveBill(demoStore.getData(), draft)
+    if (result.errors) return setErrors(result.errors)
+    demoStore.update(() => result.data)
+    showToast(`Bill ${result.bill.number} saved`, 'success')
+    setSaved(result.bill)
+  }
+
+  const startNew = () => { setDraft(blank()); setErrors({}); setSaved(null); setOpen(false) }
+
+  if (saved) {
+    return (
+      <Card className="mx-auto max-w-md text-center">
+        <LuCircleCheck className="mx-auto mb-2 size-10 text-green-600" aria-hidden />
+        <h1 className="text-xl font-bold">Bill {saved.number} saved</h1>
+        <p className="mb-4 text-sm text-slate-500">Demo bill. No real payment was taken.</p>
+        <div className="flex justify-center gap-3">
+          <Button onClick={startNew}>Create another bill</Button>
+          <Link to="/bills" className="self-center text-sm font-semibold text-brand-600">Go to Bills</Link>
+        </div>
+      </Card>
+    )
+  }
 
   return (
-    <>
+    <div className="pb-20 lg:pb-0">
       <PageHeader title="Create New Bill" subtitle="Select a customer and products" />
-      <Card title="Customer" className="mb-4">
-        <CustomerLookup value={customer} onChange={setCustomer} />
+      <Card className="mb-4">
+        <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+          <div>
+            <CustomerLookup value={draft.customer} onChange={(customer) => change({ customer })} />
+            {errors.customer && <p role="alert" className="mt-1 text-xs text-red-600">{errors.customer}</p>}
+          </div>
+          <Field label="Bill date" type="date" max={toISODate(new Date())} value={draft.date} error={errors.date} onChange={(e) => change({ date: e.target.value })} />
+        </div>
       </Card>
-      <Card>
-        <EmptyState title="Products and cart" message="Built in Phase 6." />
-      </Card>
-    </>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_22rem] lg:items-start">
+        <Card title="Select Products" className="min-w-0">
+          <Catalogue onAdd={(product) => setLines((lines) => addToCart(lines, product))} />
+        </Card>
+
+        <aside aria-label="Current bill" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white p-3 shadow-2xl lg:static lg:rounded-xl lg:border lg:p-4 lg:shadow-sm">
+          <button type="button" aria-expanded={open} className="flex w-full items-center justify-between font-semibold lg:hidden" onClick={() => setOpen(!open)}>
+            <span className="flex items-center gap-2">{open ? <LuChevronDown /> : <LuChevronUp />}Current bill ({draft.lines.length})</span>
+            <span>{formatINR(total)}</span>
+          </button>
+          <div className={`${open ? 'block' : 'hidden'} max-h-[65vh] overflow-y-auto pt-3 lg:block lg:max-h-none lg:pt-0`}>
+            <h2 className="mb-1 hidden font-semibold lg:block">Current bill</h2>
+            <CartLines
+              lines={draft.lines}
+              onQty={(id, qty) => setLines((lines) => lines.map((l) => (l.productId === id ? { ...l, qty } : l)))}
+              onRemove={(id) => setLines((lines) => lines.filter((l) => l.productId !== id))}
+            />
+            <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">
+              <Row label="Subtotal" value={formatINR(total)} />
+              <Row label="Grand Total" value={formatINR(total)} strong />
+            </div>
+            <div className="mt-3 flex items-end gap-2">
+              <Field label="Amount paid (₹)" inputMode="decimal" placeholder="0" className="flex-1" value={draft.paid} error={errors.paid} onChange={(e) => change({ paid: e.target.value })} />
+              <Button variant="secondary" disabled={!total} onClick={() => change({ paid: String(total / 100) })}>Paid in full</Button>
+            </div>
+            {paid > 0 && (
+              <Field as="select" label="Payment method" className="mt-2" value={draft.method} onChange={(e) => change({ method: e.target.value })}>
+                <option>Cash</option>
+                <option>UPI</option>
+                <option>Bank transfer</option>
+              </Field>
+            )}
+            <div className="mt-3 space-y-1">
+              <Row label="Amount Paid" value={formatINR(paid)} />
+              <Row label="Balance Due" value={formatINR(total - paid)} strong />
+              {total > 0 && <Row label="Status" value={<StatusBadge status={paymentStatus(total, paid)} />} />}
+            </div>
+            {errors.lines && <p role="alert" className="mt-2 text-xs text-red-600">{errors.lines}</p>}
+            {errors.customer && <p role="alert" className="mt-2 text-xs text-red-600 lg:hidden">{errors.customer}</p>}
+            <div className="mt-3 flex gap-2">
+              <Button className="flex-1" onClick={save}>Generate Bill</Button>
+              <Button variant="secondary" disabled={!draft.lines.length} onClick={() => setClearing(true)}>Clear</Button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <ConfirmDialog open={clearing} title="Clear cart?" message="All products will be removed from this bill." confirmLabel="Clear" danger
+        onCancel={() => setClearing(false)} onConfirm={() => { change({ lines: [], paid: '' }); setClearing(false) }} />
+    </div>
   )
 }
