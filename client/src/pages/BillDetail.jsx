@@ -2,10 +2,20 @@ import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { LuPrinter } from 'react-icons/lu'
 import Button from '../components/Button.jsx'
+import Card from '../components/Card.jsx'
+import Table from '../components/Table.jsx'
 import { EmptyState } from '../components/states.jsx'
 import { selectBills } from '../data/selectors.js'
 import { useDemoData } from '../data/store.js'
 import Invoice from '../features/invoice/Invoice.jsx'
+import { formatDate } from '../lib/dates.js'
+import { formatINR } from '../lib/money.js'
+
+const PAYMENT_COLUMNS = [
+  { key: 'date', header: 'Date', render: (p) => formatDate(p.date) },
+  { key: 'method', header: 'Method' },
+  { key: 'amount', header: 'Amount', align: 'right', render: (p) => formatINR(p.amountPaise) },
+]
 
 export default function BillDetail() {
   const { billId } = useParams()
@@ -24,6 +34,8 @@ export default function BillDetail() {
   const back = <Link to="/bills" className="text-sm font-semibold text-brand-600">Back to Bills</Link>
   if (!bill) return <EmptyState title="Bill not found" action={back} />
 
+  const payments = data.payments.filter((p) => p.billId === bill.id)
+
   return (
     <>
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -35,6 +47,10 @@ export default function BillDetail() {
         </span>
       </div>
       <Invoice business={data.business} bill={bill} />
+      <Card title="Payment history" className="no-print mx-auto mt-4 max-w-[210mm]">
+        {payments.length ? <Table columns={PAYMENT_COLUMNS} rows={payments} caption="Payment history" /> : <p className="text-sm text-slate-500">No payments recorded.</p>}
+        {bill.duePaise > 0 && <Link to={`/payments?customer=${bill.customerId}`} className="mt-3 inline-block text-sm font-semibold text-brand-600">Go to Payments</Link>}
+      </Card>
     </>
   )
 }
