@@ -4,6 +4,7 @@ import { ToastProvider } from '../components/Toast.jsx'
 import Dashboard from '../pages/Dashboard.jsx'
 import Products from '../pages/Products.jsx'
 import Customers from '../pages/Customers.jsx'
+import CustomerDetail from '../pages/CustomerDetail.jsx'
 import Bills from '../pages/Bills.jsx'
 import Payments from '../pages/Payments.jsx'
 import Reports from '../pages/Reports.jsx'
@@ -19,6 +20,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="products" element={<Products />} />
           <Route path="customers" element={<Customers />} />
+          <Route path="customers/:customerId" element={<CustomerDetail />} />
           <Route path="bills" element={<Bills />} />
           <Route path="billing/new" element={<NewBill />} />
           <Route path="payments" element={<Payments />} />
