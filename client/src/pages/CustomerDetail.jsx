@@ -16,7 +16,7 @@ import { formatDate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
 
 const BILL_COLUMNS = [
-  { key: 'number', header: 'Bill No.' },
+  { key: 'number', header: 'Bill No.', render: (b) => <Link className="font-semibold text-brand-600" to={`/bills/${b.id}`}>{b.number}</Link> },
   { key: 'date', header: 'Date', render: (b) => formatDate(b.date) },
   { key: 'total', header: 'Total', align: 'right', render: (b) => formatINR(b.totalPaise) },
   { key: 'due', header: 'Due', align: 'right', render: (b) => formatINR(b.duePaise) },

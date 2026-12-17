@@ -65,7 +65,7 @@ export default function AppShell() {
   }, [open])
 
   return (
-    <div className="min-h-screen lg:pl-60">
+    <div className="min-h-screen lg:pl-60 print:min-h-0 print:pl-0">
       <aside className="no-print fixed inset-y-0 left-0 hidden w-60 lg:block">
         <Sidebar />
       </aside>
@@ -102,7 +102,7 @@ export default function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl p-4 sm:p-6">
+      <main className="mx-auto max-w-7xl p-4 sm:p-6 print:max-w-none print:p-0">
         <ErrorBoundary key={pathname}>
           <Outlet />
         </ErrorBoundary>

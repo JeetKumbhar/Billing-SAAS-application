@@ -61,7 +61,7 @@ export default function NewBill() {
         <p className="mb-4 text-sm text-slate-500">Demo bill. No real payment was taken.</p>
         <div className="flex justify-center gap-3">
           <Button onClick={startNew}>Create another bill</Button>
-          <Link to="/bills" className="self-center text-sm font-semibold text-brand-600">Go to Bills</Link>
+          <Link to={`/bills/${saved.id}`} className="self-center text-sm font-semibold text-brand-600">View invoice</Link>
         </div>
       </Card>
     )

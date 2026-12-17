@@ -20,7 +20,7 @@ const SHORTCUTS = [
 ]
 
 const COLUMNS = [
-  { key: 'number', header: 'Bill No.' },
+  { key: 'number', header: 'Bill No.', render: (bill) => <Link className="font-semibold text-brand-600" to={`/bills/${bill.id}`}>{bill.number}</Link> },
   { key: 'date', header: 'Date', render: (bill) => formatDate(bill.date) },
   { key: 'customer', header: 'Customer', render: (bill) => bill.customer?.name },
   { key: 'total', header: 'Total', align: 'right', render: (bill) => formatINR(bill.totalPaise) },

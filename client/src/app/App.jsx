@@ -5,6 +5,7 @@ import Dashboard from '../pages/Dashboard.jsx'
 import Products from '../pages/Products.jsx'
 import Customers from '../pages/Customers.jsx'
 import CustomerDetail from '../pages/CustomerDetail.jsx'
+import BillDetail from '../pages/BillDetail.jsx'
 import Bills from '../pages/Bills.jsx'
 import Payments from '../pages/Payments.jsx'
 import Reports from '../pages/Reports.jsx'
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="customers/:customerId" element={<CustomerDetail />} />
           <Route path="bills" element={<Bills />} />
           <Route path="billing/new" element={<NewBill />} />
+          <Route path="bills/:billId" element={<BillDetail />} />
           <Route path="payments" element={<Payments />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<Settings />} />
