@@ -1,5 +1,97 @@
-import PagePlaceholder from '../components/PagePlaceholder.jsx'
+import { useState } from 'react'
+import { LuPlus, LuTags } from 'react-icons/lu'
+import Badge from '../components/Badge.jsx'
+import Button from '../components/Button.jsx'
+import Card from '../components/Card.jsx'
+import Field from '../components/Field.jsx'
+import Modal from '../components/Modal.jsx'
+import PageHeader from '../components/PageHeader.jsx'
+import Pagination from '../components/Pagination.jsx'
+import Table from '../components/Table.jsx'
+import { EmptyState } from '../components/states.jsx'
+import { useDemoData } from '../data/store.js'
+import CategoryManager from '../features/products/CategoryManager.jsx'
+import ProductForm from '../features/products/ProductForm.jsx'
+import { filterProducts, paginate } from '../features/products/catalog.js'
+import { formatINR } from '../lib/money.js'
 
 export default function Products() {
-  return <PagePlaceholder title="Products" subtitle="Manage products and categories" phase={4} />
+  const { products, categories } = useDemoData()
+  const [filters, setFilters] = useState({ search: '', categoryId: '', status: '' })
+  const [page, setPage] = useState(1)
+  const [editing, setEditing] = useState(null) // 'new', a product, or null
+  const [managing, setManaging] = useState(false)
+
+  // A deleted category must not stay selected as a filter.
+  const categoryId = categories.some((c) => c.id === filters.categoryId) ? filters.categoryId : ''
+  const result = paginate(filterProducts(products, { ...filters, categoryId }), page)
+  const bind = (key) => ({
+    value: filters[key],
+    onChange: (event) => { setFilters({ ...filters, [key]: event.target.value }); setPage(1) },
+  })
+
+  const columns = [
+    { key: 'name', header: 'Product' },
+    {
+      key: 'category',
+      header: 'Category',
+      render: (product) => {
+        const category = categories.find((c) => c.id === product.categoryId)
+        return <>{category?.name} {category && !category.active && <Badge tone="amber">Inactive</Badge>}</>
+      },
+    },
+    { key: 'unit', header: 'Unit' },
+    { key: 'rate', header: 'Rate', align: 'right', render: (p) => formatINR(p.ratePaise) },
+    { key: 'status', header: 'Status', render: (p) => <Badge tone={p.active ? 'green' : 'slate'}>{p.active ? 'Active' : 'Inactive'}</Badge> },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (p) => <Button variant="secondary" size="sm" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>Edit</Button>,
+    },
+  ]
+
+  return (
+    <>
+      <PageHeader
+        title="Products"
+        subtitle="Manage products and categories"
+        actions={
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setManaging(true)}><LuTags aria-hidden />Manage Categories</Button>
+            <Button onClick={() => setEditing('new')}><LuPlus aria-hidden />Add Product</Button>
+          </div>
+        }
+      />
+      <Card>
+        <div className="mb-3 grid gap-3 sm:grid-cols-3">
+          <Field label="Search" type="search" placeholder="Product name" {...bind('search')} />
+          <Field as="select" label="Category" {...bind('categoryId')} value={categoryId}>
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Field>
+          <Field as="select" label="Status" {...bind('status')}>
+            <option value="">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </Field>
+        </div>
+        {result.total ? (
+          <>
+            <Table columns={columns} rows={result.rows} caption="Products" />
+            <Pagination {...result} onChange={setPage} />
+          </>
+        ) : (
+          <EmptyState title="No products found" message="Change the search or filters, or add a product." />
+        )}
+      </Card>
+
+      <Modal open={editing !== null} title={editing === 'new' ? 'Add Product' : 'Edit Product'} onClose={() => setEditing(null)}>
+        <ProductForm product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+      </Modal>
+      <Modal open={managing} title="Manage Categories" onClose={() => setManaging(false)}>
+        <CategoryManager />
+      </Modal>
+    </>
+  )
 }
