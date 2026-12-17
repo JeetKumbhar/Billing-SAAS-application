@@ -8,6 +8,7 @@ import Bills from '../pages/Bills.jsx'
 import Payments from '../pages/Payments.jsx'
 import Reports from '../pages/Reports.jsx'
 import Settings from '../pages/Settings.jsx'
+import NewBill from '../pages/NewBill.jsx'
 import NotFound from '../pages/NotFound.jsx'
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="products" element={<Products />} />
           <Route path="customers" element={<Customers />} />
           <Route path="bills" element={<Bills />} />
+          <Route path="billing/new" element={<NewBill />} />
           <Route path="payments" element={<Payments />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<Settings />} />
