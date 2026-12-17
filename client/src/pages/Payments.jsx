@@ -1,5 +1,103 @@
-import PagePlaceholder from '../components/PagePlaceholder.jsx'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import Button from '../components/Button.jsx'
+import Card from '../components/Card.jsx'
+import Field from '../components/Field.jsx'
+import Modal from '../components/Modal.jsx'
+import PageHeader from '../components/PageHeader.jsx'
+import Pagination from '../components/Pagination.jsx'
+import StatusBadge from '../components/StatusBadge.jsx'
+import Table from '../components/Table.jsx'
+import { EmptyState } from '../components/states.jsx'
+import { selectCustomerSummaries } from '../data/selectors.js'
+import { useDemoData } from '../data/store.js'
+import { searchCustomers } from '../features/customers/customers.js'
+import RecordPaymentForm from '../features/payments/RecordPaymentForm.jsx'
+import { paymentSummary } from '../features/payments/payments.js'
+import { paginate } from '../features/products/catalog.js'
+import { STATUS } from '../lib/billing.js'
+import { formatINR } from '../lib/money.js'
 
 export default function Payments() {
-  return <PagePlaceholder title="Payments" subtitle="Track collections and dues" phase={9} />
+  const data = useDemoData()
+  const [params] = useSearchParams()
+  const [filters, setFilters] = useState(() => ({ search: '', status: '', customerId: params.get('customer') ?? '' }))
+  const [page, setPage] = useState(1)
+  const [paying, setPaying] = useState(null)
+  const summary = paymentSummary(data)
+
+  const all = selectCustomerSummaries(data).filter((c) => c.billCount > 0).sort((a, b) => b.duePaise - a.duePaise)
+  const rows = searchCustomers(all, filters.search)
+    .filter((c) => !filters.status || c.status === filters.status)
+    .filter((c) => !filters.customerId || c.id === filters.customerId)
+  const result = paginate(rows, page)
+  const bind = (key) => ({
+    value: filters[key],
+    onChange: (event) => { setFilters({ ...filters, [key]: event.target.value }); setPage(1) },
+  })
+
+  const columns = [
+    { key: 'name', header: 'Customer', render: (c) => <Link className="font-semibold text-brand-600" to={`/customers/${c.id}`}>{c.name}</Link> },
+    { key: 'mobile', header: 'Mobile Number' },
+    { key: 'billCount', header: 'Total Bills', align: 'right' },
+    { key: 'total', header: 'Total Amount', align: 'right', render: (c) => formatINR(c.totalPaise) },
+    { key: 'paid', header: 'Paid', align: 'right', render: (c) => formatINR(c.paidPaise) },
+    { key: 'due', header: 'Due', align: 'right', render: (c) => formatINR(c.duePaise) },
+    { key: 'status', header: 'Status', render: (c) => <StatusBadge status={c.status} /> },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (c) => (
+        <span className="flex flex-col items-stretch gap-1">
+          <Button size="sm" disabled={!c.duePaise} onClick={() => setPaying(c)}>Record Payment</Button>
+          <Button size="sm" variant="secondary" disabled title="Added in Phase 10">Payment Reminder</Button>
+        </span>
+      ),
+    },
+  ]
+
+  const cards = [
+    ['Total Payments', formatINR(summary.collectedPaise)],
+    ['Received This Month', formatINR(summary.monthPaise)],
+    ['Outstanding', formatINR(summary.outstandingPaise)],
+    ['Customers with Due', summary.customersWithDue],
+  ]
+
+  return (
+    <>
+      <PageHeader title="Payments" subtitle="Track collections and dues (demo figures)" />
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {cards.map(([label, value]) => (
+          <Card key={label}>
+            <p className="text-sm text-slate-500">{label}</p>
+            <p className="text-xl font-bold">{value}</p>
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <div className="mb-3 grid gap-3 sm:grid-cols-3">
+          <Field label="Search" type="search" placeholder="Name or mobile number" {...bind('search')} />
+          <Field as="select" label="Status" {...bind('status')}>
+            <option value="">All statuses</option>
+            {Object.values(STATUS).map((s) => <option key={s}>{s}</option>)}
+          </Field>
+          <Field as="select" label="Customer" {...bind('customerId')}>
+            <option value="">All customers</option>
+            {all.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Field>
+        </div>
+        {result.total ? (
+          <>
+            <Table columns={columns} rows={result.rows} caption="Customer payments" />
+            <Pagination {...result} onChange={setPage} />
+          </>
+        ) : (
+          <EmptyState title="No customers found" message="Change the search or filters." />
+        )}
+      </Card>
+      <Modal open={paying !== null} title="Record Payment" onClose={() => setPaying(null)}>
+        {paying && <RecordPaymentForm customer={paying} onClose={() => setPaying(null)} />}
+      </Modal>
+    </>
+  )
 }
