@@ -1,0 +1,30 @@
+import { Route, Routes } from 'react-router'
+import AppShell from './AppShell.jsx'
+import { ToastProvider } from '../components/Toast.jsx'
+import Dashboard from '../pages/Dashboard.jsx'
+import Products from '../pages/Products.jsx'
+import Customers from '../pages/Customers.jsx'
+import Bills from '../pages/Bills.jsx'
+import Payments from '../pages/Payments.jsx'
+import Reports from '../pages/Reports.jsx'
+import Settings from '../pages/Settings.jsx'
+import NotFound from '../pages/NotFound.jsx'
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Dashboard />} />
+          <Route path="products" element={<Products />} />
+          <Route path="customers" element={<Customers />} />
+          <Route path="bills" element={<Bills />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </ToastProvider>
+  )
+}
