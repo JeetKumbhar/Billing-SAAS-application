@@ -12,10 +12,12 @@ import { EmptyState } from '../components/states.jsx'
 import { selectCustomerSummaries } from '../data/selectors.js'
 import { useDemoData } from '../data/store.js'
 import { searchCustomers } from '../features/customers/customers.js'
+import ReminderModal from '../features/reminders/ReminderModal.jsx'
 import RecordPaymentForm from '../features/payments/RecordPaymentForm.jsx'
 import { paymentSummary } from '../features/payments/payments.js'
 import { paginate } from '../features/products/catalog.js'
 import { STATUS } from '../lib/billing.js'
+import { formatDate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
 
 export default function Payments() {
@@ -24,6 +26,7 @@ export default function Payments() {
   const [filters, setFilters] = useState(() => ({ search: '', status: '', customerId: params.get('customer') ?? '' }))
   const [page, setPage] = useState(1)
   const [paying, setPaying] = useState(null)
+  const [reminding, setReminding] = useState(null)
   const summary = paymentSummary(data)
 
   const all = selectCustomerSummaries(data).filter((c) => c.billCount > 0).sort((a, b) => b.duePaise - a.duePaise)
@@ -50,10 +53,23 @@ export default function Payments() {
       render: (c) => (
         <span className="flex flex-col items-stretch gap-1">
           <Button size="sm" disabled={!c.duePaise} onClick={() => setPaying(c)}>Record Payment</Button>
-          <Button size="sm" variant="secondary" disabled title="Added in Phase 10">Payment Reminder</Button>
+          <Button size="sm" variant="secondary" disabled={!c.duePaise} onClick={() => setReminding(c)}>Payment Reminder</Button>
         </span>
       ),
     },
+  ]
+
+  const activity = [...data.reminders].reverse().slice(0, 10).map((r) => ({
+    ...r,
+    customer: data.customers.find((c) => c.id === r.customerId)?.name,
+    bill: data.bills.find((b) => b.id === r.billId)?.number,
+  }))
+  const activityColumns = [
+    { key: 'when', header: 'When', render: (r) => formatDate(r.createdAt.slice(0, 10)) },
+    { key: 'customer', header: 'Customer' },
+    { key: 'bill', header: 'Bill' },
+    { key: 'amount', header: 'Due at the time', align: 'right', render: (r) => formatINR(r.amountPaise) },
+    { key: 'state', header: 'State', render: (r) => `${r.state} (simulated)` },
   ]
 
   const cards = [
@@ -95,6 +111,12 @@ export default function Payments() {
           <EmptyState title="No customers found" message="Change the search or filters." />
         )}
       </Card>
+      <Card title="Reminder activity (demo)" className="mt-4">
+        {activity.length ? <Table columns={activityColumns} rows={activity} caption="Reminder activity" /> : <p className="text-sm text-slate-500">No reminders simulated yet. No real messages are ever sent in this demo.</p>}
+      </Card>
+      <Modal open={reminding !== null} title="Payment Reminder" onClose={() => setReminding(null)}>
+        {reminding && <ReminderModal customer={reminding} onClose={() => setReminding(null)} />}
+      </Modal>
       <Modal open={paying !== null} title="Record Payment" onClose={() => setPaying(null)}>
         {paying && <RecordPaymentForm customer={paying} onClose={() => setPaying(null)} />}
       </Modal>
