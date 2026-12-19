@@ -17,7 +17,8 @@ export function selectSubscriptionRows(data, today = new Date()) {
   return data.subscriptions.map((sub) => {
     const business = data.businesses.find((b) => b.id === sub.businessId)
     const plan = data.plans.find((p) => p.id === sub.planId)
-    return { ...sub, businessName: business?.name ?? '-', businessStatus: business?.status ?? '', planName: plan?.name ?? '-', daysLeft: daysUntil(sub.expiryDate, today) }
+    const owner = data.owners.find((o) => o.id === business?.ownerId)
+    return { ...sub, ownerName: owner?.name ?? '-', businessName: business?.name ?? '-', businessStatus: business?.status ?? '', planName: plan?.name ?? '-', daysLeft: daysUntil(sub.expiryDate, today) }
   })
 }
 

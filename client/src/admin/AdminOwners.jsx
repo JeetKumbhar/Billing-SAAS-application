@@ -13,6 +13,7 @@ import { useToast } from '../components/toastContext.js'
 import { EmptyState } from '../components/states.jsx'
 import { paginate } from '../features/products/catalog.js'
 import { formatDate } from '../lib/dates.js'
+import { OwnerDetails } from './OwnerForms.jsx'
 import { OwnerEditForm, TransferForm } from './OwnerForms.jsx'
 import { adminStore, useAdminData } from './data/adminStore.js'
 import { OWNER_ROLES, OWNER_STATUSES, editOwner, filterOwners, selectOwnerRows, setOwnerStatus, transferOwnership } from './data/owners.js'
@@ -60,6 +61,7 @@ export default function AdminOwners() {
       header: 'Actions',
       render: (o) => (
         <span className="flex gap-1">
+          <Button size="sm" variant="ghost" aria-label={`View ${o.name}`} onClick={() => setDialog({ type: 'view', id: o.id })}>View</Button>
           <Button size="sm" variant="secondary" aria-label={`Edit ${o.name}`} onClick={() => setDialog({ type: 'edit', id: o.id })}>Edit</Button>
           {o.role === 'Primary' && <Button size="sm" variant="secondary" aria-label={`Transfer ownership of ${o.businessName}`} onClick={() => setDialog({ type: 'transfer', id: o.id })}>Transfer</Button>}
           <Button size="sm" variant={o.status === 'Active' ? 'danger' : 'primary'} aria-label={`${o.status === 'Active' ? 'Disable' : 'Enable'} ${o.name}`} onClick={() => setDialog({ type: 'status', id: o.id })}>{o.status === 'Active' ? 'Disable' : 'Enable'}</Button>
@@ -90,6 +92,9 @@ export default function AdminOwners() {
         <p className="mt-3 text-xs text-slate-500">Each business has exactly one primary owner. New owners are added through Create Business or Transfer Ownership.</p>
       </Card>
 
+      <Modal open={dialog?.type === 'view'} title="Owner details" onClose={close}>
+        {dialog?.type === 'view' && owner && <OwnerDetails owner={owner} business={business} activity={data.activity.filter((a) => a.ownerId === owner.id).sort((a, b) => b.at.localeCompare(a.at))} primary={business?.ownerId === owner.id} onClose={close} />}
+      </Modal>
       <Modal open={dialog?.type === 'edit'} title="Edit Owner" onClose={close}>
         {dialog?.type === 'edit' && owner && <OwnerEditForm owner={owner} onSubmit={edit} onCancel={close} />}
       </Modal>

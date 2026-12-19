@@ -55,3 +55,19 @@ export function TransferForm({ business, owners, onSubmit, onCancel }) {
     </form>
   )
 }
+
+export function OwnerDetails({ owner, business, activity, primary, onClose }) {
+  const rows = [['Owner ID', owner.id], ['Name', owner.name], ['Email', owner.email], ['Mobile', owner.mobile], ['Business', business ? `${business.name} (${business.id})` : '-'], ['Role', primary ? 'Primary owner' : 'Secondary owner (former or additional)'], ['Account status', owner.status], ['Created', owner.createdOn]]
+  return (
+    <div className="space-y-3">
+      <dl className="grid gap-3 sm:grid-cols-2">
+        {rows.map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="wrap-break-word font-medium">{value}</dd></div>)}
+      </dl>
+      <div>
+        <h3 className="mb-1 text-sm font-semibold">Activity for this owner</h3>
+        {activity.length ? <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">{activity.map((a) => <li key={a.id}><strong>{a.action}.</strong> {a.description}</li>)}</ul> : <p className="text-sm text-slate-500">No activity yet.</p>}
+      </div>
+      <div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Close</Button></div>
+    </div>
+  )
+}

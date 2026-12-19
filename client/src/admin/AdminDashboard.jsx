@@ -54,12 +54,12 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Business Growth (last 6 months)"><BarChart rows={d.growth} title="New businesses per month" /></Card>
         <Card title="Subscription Overview"><Donut rows={d.distribution} title="Subscriptions by status" /></Card>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card title="Recent Businesses" actions={<Link to="/admin/businesses" className="text-sm font-semibold text-brand-600">View all</Link>}>
           <Table columns={COLUMNS} rows={d.recentBusinesses} caption="Recent businesses" />
         </Card>

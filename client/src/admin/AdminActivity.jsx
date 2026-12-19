@@ -27,6 +27,7 @@ export default function AdminActivity() {
   const bind = (key) => ({ value: filters[key], onChange: (e) => { setFilters({ ...filters, [key]: e.target.value }); setPage(1) } })
 
   const columns = [
+    { key: 'id', header: 'ID' },
     { key: 'at', header: 'When', render: (a) => <span className="whitespace-nowrap">{formatDate(a.day)}, {new Date(a.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span> },
     { key: 'action', header: 'Action', render: (a) => <Badge tone="blue">{a.action}</Badge> },
     { key: 'description', header: 'Description', render: (a) => <span className="block min-w-64 whitespace-normal">{a.description}</span> },

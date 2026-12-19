@@ -46,6 +46,7 @@ export default function AdminSubscriptions() {
   const columns = [
     { key: 'id', header: 'Subscription ID' },
     { key: 'businessName', header: 'Business', render: (s) => <Link className="font-semibold text-brand-600" to={`/admin/businesses/${s.businessId}`}>{s.businessName}</Link> },
+    { key: 'ownerName', header: 'Owner' },
     { key: 'planName', header: 'Plan' },
     { key: 'startDate', header: 'Start', render: (s) => formatDate(s.startDate) },
     { key: 'expiryDate', header: 'Expiry', render: (s) => formatDate(s.expiryDate) },
@@ -72,7 +73,7 @@ export default function AdminSubscriptions() {
       <PageHeader title="Subscriptions" subtitle="Plans and business subscriptions (demo data, no real payments)" />
       <div className="mb-4 grid gap-4 md:grid-cols-3" aria-label="Plans">
         {planCards(data).map((p) => (
-          <Card key={p.id} title={p.name} actions={<Badge tone="slate">{p.businessCount} {p.businessCount === 1 ? 'business' : 'businesses'}</Badge>}>
+          <Card key={p.id} title={p.name} actions={<span className="flex gap-1"><Badge tone={p.active ? 'green' : 'red'}>{p.active ? 'Active' : 'Inactive'}</Badge><Badge tone="slate">{p.businessCount} {p.businessCount === 1 ? 'business' : 'businesses'}</Badge></span>}>
             <p className="text-2xl font-bold">{formatINR(p.monthlyPaise)}<span className="text-sm font-normal text-slate-500"> / month</span></p>
             <p className="text-xs text-slate-500">or {formatINR(p.annualPaise)} per year</p>
             <ul className="mt-3 space-y-1 text-sm">

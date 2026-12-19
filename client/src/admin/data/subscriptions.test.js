@@ -16,6 +16,7 @@ describe('subscription list', () => {
     expect(run({ planId: 'plan-professional' }).length).toBe(3)
     expect(run({})[0]).toBe('Galaxy Hardware')
     expect(planCards(data).map((p) => p.businessCount)).toEqual([5, 4, 3])
+    expect(rows.find((r) => r.id === 'SUB-0001').ownerName).toBe('Rahul Patil')
   })
 })
 

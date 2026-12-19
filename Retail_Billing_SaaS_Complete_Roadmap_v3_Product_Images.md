@@ -1,0 +1,1079 @@
+# Retail Billing SaaS — Complete Multi-Tenant Product Roadmap
+
+**Working product name:** Retail Billing SaaS  
+**First pilot business:** Sarthak Traders  
+**Technology:** JavaScript only — React, Vite, existing frontend styling system, Node.js, Express.js, MongoDB, Mongoose  
+**Product model:** One shared SaaS application for multiple independent businesses, with a separate SaaS Admin Console and isolated Business Owner workspaces.
+
+## 1. Goal and delivery strategy
+
+Build a reusable multi-tenant retail billing SaaS that can be provided to many independent business owners. The SaaS Admin (platform operator) must be able to onboard and manage businesses and owners, control subscriptions, monitor high-level usage, and review platform activity. Each Business Owner must manage only their own business data.
+
+Development is split into three approval-controlled stages:
+
+1. **Frontend demo:** Complete the Business Owner application, separate SaaS Admin Panel, and product-image experience using fictional demo data. Product uploads remain local/demo-only. WhatsApp reminders are simulated only.
+2. **Backend and SaaS platform:** After demo review and explicit approval, build the shared Express/MongoDB backend, production authentication, tenant isolation, complete Admin APIs, subscriptions, billing, payments, reporting, secure product-image object storage/upload APIs, and frontend integration.
+3. **Real WhatsApp automation:** After separate approval and Meta account readiness, integrate the official WhatsApp Business Platform Cloud API. The system should send approved payment reminders on behalf of the relevant business, using that business's configured WhatsApp identity and customer consent.
+
+Demo approval is not automatic approval for backend scope, paid services, or real WhatsApp messages. Real WhatsApp sending requires a separate approval gate.
+
+## 2. Mandatory development rules
+
+- Use JavaScript and JSX only. Never create `.ts` or `.tsx` files.
+- Preserve the actual styling system already present in the repository. Do not introduce Tailwind or another styling framework if the current project uses plain CSS, unless separately approved.
+- Use React + Vite on the frontend and Node.js + Express + MongoDB + Mongoose for the backend, adapting to the existing repository.
+- Work one phase at a time. Do not begin the next phase without review and explicit approval.
+- Inspect the current workspace and Git status before changing code. Preserve working functionality and avoid unrelated rewrites.
+- Use fictional demo data during frontend-only phases. Clearly label Demo Mode and provide a reset action.
+- Demo actions must never imply that real payments or real messages occurred.
+- Do not connect production MongoDB, implement production APIs, or send real WhatsApp messages during frontend demo phases.
+- Never expose database credentials, session secrets, Meta tokens, webhook secrets, or other credentials in frontend code or source control.
+- Add appropriate tests and run the production build for each meaningful phase.
+- At each phase end, report features, exact files changed, tests/build commands and actual results, limitations, unresolved decisions, and the next proposed phase.
+- Do not silently change the roadmap. Explain deviations and wait for approval.
+- Do not claim a feature is secure merely because its frontend route or button is hidden. Production authorization must be enforced on the backend.
+
+## 3. Product decisions and global requirements
+
+### 3.1 Roles and access
+
+**SaaS Admin (platform-level role):**
+- Signs in to a separate Admin Console.
+- Creates and manages businesses and their initial owners.
+- Activates, suspends, and reactivates businesses.
+- Manages owner accounts and ownership transfers.
+- Creates subscription plans and assigns/manages subscriptions.
+- Views high-level business usage and platform status.
+- Reviews platform audit history and operational alerts.
+- Does not automatically receive unrestricted access to tenant customer, invoice, or financial records.
+
+**Business Owner (tenant-level role):**
+- Accesses only their own business workspace.
+- Manages business profile, products, categories, customers, bills, payments, reports, staff, and business integrations.
+- Manages the business's WhatsApp configuration and reminder preferences, subject to platform/provider controls.
+
+**Staff (tenant-level role):**
+- Optional accounts linked to one business through a Membership.
+- Permissions are explicit and limited to assigned tasks.
+- Staff cannot access another business or platform-level Admin features.
+
+Initial onboarding is controlled by the SaaS Admin. No public self-registration in the initial release unless later approved. Each business has exactly one primary owner at a time. Ownership transfer is an explicit audited operation; never silently replace an owner.
+
+### 3.2 Multi-tenant product principles
+
+- One shared application and backend serve all businesses; do not create a separate codebase/deployment per shop.
+- Each business has an isolated workspace and tenant-owned records.
+- Sarthak Traders is the first pilot, not a hard-coded special case.
+- Business-specific identity, invoice settings, units, categories, WhatsApp configuration, and subscription settings are configurable.
+- Shared MongoDB collections are acceptable initially, provided every tenant-owned record and every access path is strictly tenant-scoped.
+- SaaS Admin APIs and Business APIs have separate authorization boundaries.
+- Admin support access to tenant data, if ever required, must be purpose-limited, time-limited where practical, explicitly authorized, and audited.
+
+### 3.3 Products and owner-managed categories
+
+Product fields:
+- Name — required.
+- Category — required for the approved product workflow.
+- Unit — required; support standard units and Other/custom unit.
+- Selling rate — required.
+- Description — optional.
+- Active status — optional/default active.
+- Product image — optional primary image; supported upload formats/limits are enforced by both frontend and backend. Image metadata is stored with the Product; binary files live in approved object storage in production.
+- Do not add a separate Brand field; include brand in product name where relevant.
+- Initial Products page pagination: 8 products per page.
+
+Categories are managed by the Business Owner, not hardcoded:
+- Create, rename, activate/deactivate, and safely delete categories.
+- Trim names and prevent case-insensitive duplicates within the same business.
+- Do not delete a category while products reference it; require safe reassignment or another approved resolution.
+- Deactivation does not delete products or historical invoice data.
+- Products in inactive categories cannot be added to new bills until reassigned or the category is reactivated.
+- A product may reference only a category belonging to the same business.
+
+### 3.4 Create New Bill product browsing
+
+- Show **All Products** first.
+- Generate additional tabs dynamically from the business's active categories.
+- Each category tab shows active products assigned to that category.
+- Keep search available as a secondary lookup.
+- Product cards show name, selling rate, unit, and direct Add action.
+- Add immediately places the product in the current bill/cart.
+- Switching tabs or changing search must not clear the cart.
+- Desktop: catalogue and cart side by side where practical.
+- Mobile: cart accessible through a clear expandable drawer.
+- Cart supports quantity edits and item removal.
+
+### 3.5 Frequently Sold
+
+- Frequently Sold is automatically generated, not an Owner-created category.
+- Display it at the top of All Products only.
+- In demo, calculate it from seeded demo bill history and label it demo-derived.
+- In production, calculate it from successfully saved bills belonging only to the authenticated business.
+- Initial suggested history window: last 30 days; confirm final window and ranking rules during backend architecture.
+- Prefer ranking by distinct eligible bills containing a product; do not compare raw quantities across incompatible units.
+- Exclude cancelled/void bills. Define returns and exceptional states before implementation.
+- Hide the section or show a useful empty state when no qualifying history exists.
+- Avoid duplicate display between Frequently Sold and regular All Products.
+
+### 3.6 Customers
+
+- Dedicated Customers page with search and useful customer details: name, mobile, address, and relevant bill/payment summaries.
+- Bill creation lookup supports customer name or mobile.
+- When a match is found, show it and require explicit selection; do not silently attach a customer.
+- If no match exists, show **No Customer Found** and **Create New Customer**.
+- A new customer entered during bill creation remains a draft until the bill saves successfully; cancellation/failure must not leave an orphan customer.
+- Do not put Record Payment or Payment Reminder buttons on the Customers list.
+
+### 3.7 Bills and invoice format
+
+- Dedicated bill creation workflow at `/billing/new`.
+- Support item quantity edits/removal, full payment, partial payment, and unpaid bills.
+- Show Subtotal, Grand Total, Amount Paid, Balance Due, and status: Paid, Partially Paid, or Due.
+- Add taxes, discounts, or other charges only if included in approved business requirements.
+- In production, calculate financial totals on the server; never trust client-submitted totals.
+- Store product name, unit, and rate snapshots on bill items so later product edits do not change historical invoices.
+- Provide Print / Save as PDF through browser print in the demo.
+- Invoice must be clean, professional, A4-friendly, with sensible margins and no clipped columns.
+- Invoice fields: business name/contact/address/logo; invoice number/date; customer details; item description, quantity, unit, rate and line amount; subtotal and approved adjustments; Grand Total, Amount Paid, Balance Due, Payment Status; optional configured notes/terms.
+- Hide app navigation and action buttons when printing.
+- Fictional reference invoice: ST-0018, Rahul Patil, Grand Total ₹27,500, Amount Paid ₹15,000, Balance Due ₹12,500, Partially Paid.
+
+### 3.8 Bills page
+
+- Searchable/filterable bill list showing bill number, customer, date, total, paid, due, and status.
+- Bill detail/preview and print/PDF actions.
+- Provide access to relevant payment actions without clutter; Payments page is the main place for payment actions.
+
+### 3.9 Payments page
+
+- Dedicated Payments page for tracking collections and outstanding dues.
+- Summary cards: Total Payments, Received This Month, Outstanding, Customers with Due.
+- Search by customer name/mobile; filters such as status and customer.
+- Table columns: Customer, Mobile Number, Total Bills, Total Amount, Paid, Due, Status, Actions.
+- Eligible customer rows have exactly two primary actions: **Record Payment** and **Payment Reminder**.
+- Record Payment opens a modal/form with customer/bill context, amount, date, and optional payment method/reference. Validate against outstanding amount.
+- Demo recording updates demo payment history and due balances only. Preserve earlier payment records.
+- Disable/de-emphasize actions that do not apply, such as reminders for customers with no outstanding balance.
+- Do not put these actions on the Customers list.
+
+### 3.10 WhatsApp reminder demo
+
+- Payment Reminder opens a preview for the selected customer with mobile number, relevant bill, and correct outstanding amount.
+- Example fictional copy: “Hello Rahul, this is a payment reminder from Sarthak Traders. Our records show an outstanding balance of ₹12,500 against your bill. Please contact us if you have already made the payment. Thank you.”
+- User may simulate the action. Log **Demo previewed** or **Demo queued**.
+- Clearly state that no real WhatsApp message was sent.
+- Never show Sent, Delivered, or Read for simulated messages.
+- No Meta credentials, webhooks, provider calls, or real messaging in demo phases.
+
+### 3.11 Business dashboard, reports and settings
+
+- Dashboard: sales/billing summary, received amount, outstanding dues, recent bills, and shortcuts.
+- Reports: useful business summaries with date filters.
+- Settings: business name, contact details, address, logo preview/upload UI if needed, invoice preferences, and later WhatsApp settings.
+- Figures should be derived consistently from demo data and clearly marked as demo figures.
+
+---
+
+# 4. Development roadmap
+
+The phase numbering below is authoritative for this revised roadmap. Phases 0–11 preserve the original frontend scope and sequence. Phase 12 adds the SaaS Admin frontend. New Phase 13 adds product-image support to the Business Owner frontend before QA and client presentation.
+
+# Stage A — Frontend demo only
+
+## Phase 0 — Workspace inspection and demo plan
+
+Tasks:
+1. Inspect project structure and Git status.
+2. Check Node.js/npm versions and scripts.
+3. Inspect framework, dependencies, routing, styling, existing pages/components, assets, and any existing backend/database code.
+4. Identify reusable Sarthak Traders assets and existing functionality.
+5. Propose frontend structure, demo data model/store, routes, and implementation sequence.
+6. List assumptions, risks, and questions.
+
+Deliverables: inspection report, proposed frontend architecture, demo data plan, phase plan.
+
+**Restriction:** Inspection/planning only; do not modify application code.
+
+**Gate:** Wait for approval before Phase 1.
+
+## Phase 1 — Frontend foundation and app shell
+
+Tasks:
+1. Set up/refine React + Vite + Tailwind in JavaScript.
+2. Establish reusable typography, colors, spacing, cards, buttons, tables, forms, badges, modals, and toasts.
+3. Build responsive sidebar/topbar/application shell with Sarthak Traders identity and Demo Mode indicator.
+4. Add routes: Dashboard, Products, Customers, Bills, Payments, Reports, Settings.
+5. Add reusable loading, empty, error, confirmation, and toast states.
+
+Acceptance: all routes render; desktop/mobile layouts work; no TypeScript, production backend, or MongoDB added.
+
+## Phase 2 — Demo data and demo-mode store
+
+Tasks:
+1. Define demo data for business profile, mock users, categories, products, customers, bills/items, payments, and reminder activity.
+2. Seed believable fictional Sarthak Traders data, including ST-0018.
+3. Create one predictable demo data service/store used by all pages.
+4. Support safe demo mutations for products, categories, customers, bills, and payments as phases implement them.
+5. Use browser-local persistence only if useful for the demo; treat it as disposable, not production storage.
+6. Add Reset Demo Data and clear Demo Mode labels.
+
+Acceptance: pages share consistent demo data; refresh does not create duplicate records; reset restores seed state.
+
+## Phase 3 — Business Dashboard
+
+Tasks: summary cards, received/outstanding totals, recent bills, date filters, and shortcuts to Create New Bill, Products, Customers, and Payments.
+
+Acceptance: dashboard figures reconcile with demo data; empty/populated states and responsive layout work.
+
+## Phase 4 — Products and category management
+
+Tasks:
+1. Products list with search, filters, and 8/page.
+2. Add/Edit Product forms with name, category, unit, rate, description, active status.
+3. Standard and custom units.
+4. Owner-managed category create/rename/activate/deactivate/safe delete.
+5. Dynamic category data; case-insensitive duplicate prevention.
+6. Prevent unsafe deletion while products are assigned.
+7. Preserve historical demo bill item snapshots when product details change.
+
+Acceptance: categories are not hardcoded; product/category validation works; historical invoice snapshots remain stable.
+
+## Phase 5 — Customers
+
+Tasks: customer list, search, add/edit forms, bill lookup by name/mobile, explicit selection of matches, No Customer Found/Create New Customer state, and draft customer behavior until successful bill save.
+
+Acceptance: ambiguous matches are not silently selected; cancelling bill creation does not leave an unwanted customer; no payment/reminder buttons on Customers list.
+
+## Phase 6 — Create New Bill and fast product selection
+
+Tasks:
+1. Build `/billing/new`.
+2. Implement customer lookup/selection and draft customer creation.
+3. Build All Products first, followed by dynamic active-category tabs.
+4. Add Frequently Sold above the regular catalogue on All Products, calculated from seeded demo bill history.
+5. Add product cards with name/rate/unit/Add.
+6. Keep cart intact across tabs/search.
+7. Desktop side-by-side catalogue/cart; mobile expandable cart drawer.
+8. Quantity edits, remove item, clear cart.
+9. Calculate line totals, subtotal, grand total, amount paid, balance due, and status.
+10. Validate quantities, rates, customer, and required fields.
+
+Acceptance: users can browse categories and add products without searching one by one; cart survives tab changes; Frequently Sold appears only on All Products; calculations are correct.
+
+## Phase 7 — Invoice format and print/PDF
+
+Tasks: build a standalone invoice document; include business/customer details, invoice number/date, item table, totals, paid/due/status; implement browser Print/Save as PDF; ensure A4 layout and print-only styling; verify ST-0018 example.
+
+Acceptance: professional readable output, no clipped columns, partial payment is clear, and historical item snapshots are unchanged.
+
+## Phase 8 — Bills page
+
+Tasks: searchable/filterable bill list; bill details/preview; print/PDF; links to customer and payment history; appropriate payment action access without clutter.
+
+Acceptance: list/details use consistent demo data; filters work; old invoice snapshots remain stable.
+
+## Phase 9 — Payments page and demo payment recording
+
+Tasks:
+1. Add Total Payments, Received This Month, Outstanding, Customers with Due cards.
+2. Add customer/mobile search and status/customer filters.
+3. Add customer payment table with Total Bills, Total Amount, Paid, Due, Status.
+4. Add exactly two primary actions on eligible rows: Record Payment and Payment Reminder.
+5. Build Record Payment modal with bill context, amount, date, optional method/reference.
+6. Update demo payment history and outstanding balance.
+7. Preserve payment records; handle fully paid and partially paid states.
+8. Keep payment actions off the Customers list.
+
+Acceptance: partial payment reduces the correct due; fully paid becomes zero due; payment history remains; cards and table reconcile.
+
+## Phase 10 — WhatsApp reminder simulation
+
+Tasks:
+1. Add Payment Reminder action for eligible outstanding balances.
+2. Show customer, mobile, bill/due context, and message preview.
+3. Allow a simulated action and log Demo previewed/Demo queued.
+4. Clearly explain that no real WhatsApp message was sent.
+5. Do not add Meta API, credentials, webhooks, or provider calls.
+
+Acceptance: correct customer and balance are shown; simulated activity is logged; UI never claims delivery.
+
+## Phase 11 — Reports and settings
+
+Tasks: demo reports with date filters; business profile/settings screens; invoice preferences; logo preview/upload UI if required; derive reports from demo data.
+
+Acceptance: reports reconcile with bills/payments; settings are demo-only.
+
+## Phase 12 — SaaS Admin Panel (Frontend Demo)
+
+**Purpose:** Build a separate platform-level Admin Console to manage multiple businesses and their owners. This is not part of the Business Owner workspace.
+
+### 12.1 Admin entry, layout and navigation
+- Add a separate Admin entry point and demo-only Admin access screen.
+- Suggested routes: `/admin/login`, `/admin/dashboard`, `/admin/businesses`, `/admin/businesses/:id`, `/admin/owners`, `/admin/subscriptions`, `/admin/activity`, `/admin/settings`.
+- Create a separate Admin layout, sidebar, topbar, notification bell, and responsive navigation.
+- Keep existing Business Owner routes and layout intact.
+- Use the existing project's styling system; do not introduce an unnecessary second design system.
+- Clearly label all actions as demo-only. No real authentication in this phase.
+
+### 12.2 Admin dashboard
+- Summary cards: Total Businesses, Active Businesses, Suspended Businesses, Pending Activation, Total Owners, Active Subscriptions, Trial Subscriptions, Expired Subscriptions.
+- Business registration/growth chart for the last six months.
+- Subscription status distribution.
+- Recent business registrations with owner, plan, date, status, and detail link.
+- Recent Admin Activity.
+- Notifications for subscriptions expiring soon (demo rule: within 14 days), expired subscriptions, and pending activation.
+- All metrics and charts must derive from the same shared demo data.
+
+### 12.3 Business management
+- Seed at least 12 fictional businesses, including Sarthak Traders, with varied business types, plans, statuses, registration dates, and usage metrics.
+- Business table columns: Business ID, Business Name, Business Type, Primary Owner, Email, Phone, Plan, Registration Date, Expiry Date, Business Status, Actions.
+- Search by business name, owner name, email, or phone.
+- Filter by status and plan; sort; paginate; clear filters.
+- Create Business form: business name/type/contact, optional email/address, initial owner name/email/mobile, subscription plan, start date, duration/expiry, initial status.
+- Creating a business creates its initial primary owner in demo state. Generate a unique demo ID.
+- Validate required fields, email, and mobile. Do not send real email or create real credentials.
+- Edit business details; activate, suspend, and reactivate businesses with confirmation dialogs.
+- Require a reason for suspension and add all successful actions to Admin Activity.
+- Suspending a business must not delete its data.
+
+### 12.4 Business details and usage overview
+- Business profile, registration date, status, primary owner, and contact information.
+- Subscription plan, start/end dates, status, remaining days.
+- High-level usage only: product count, customer count, bill count, payment count, staff count, and storage estimate.
+- Show usage against plan limits with progress indicators.
+- Do not expose customer names, invoice contents, payment details, or tenant financial records in the Admin Console.
+- Show business-specific administrative activity.
+- Provide Edit Business and Manage Subscription actions.
+
+### 12.5 Owner management
+- Owner table: Owner ID, Name, Email, Mobile, Associated Business, Created Date, Account Status, Actions.
+- Search/filter/pagination and owner details.
+- Create an owner only for a business that has no primary owner, or as part of new business creation.
+- Enforce exactly one primary owner per business at a time.
+- Provide a distinct Transfer Ownership workflow for a business that already has an owner. Never silently replace an owner.
+- Transfer workflow: show current/new owner, require confirmation and reason, preserve the previous owner record and historical membership, update the primary owner, and add an audit/activity entry.
+- Edit owner contact/profile information; activate/disable account with confirmation.
+- Do not delete historical owner records or associated business data.
+- Do not allow a normal owner to be assigned as primary owner of multiple businesses in this initial product model.
+
+### 12.6 Subscription management
+- Seed Starter, Growth, and Professional plans with configurable demo prices and limits.
+- Plan fields: name, monthly/annual price, product limit, staff limit, storage limit, feature set, active/inactive status.
+- Display plan cards or comparison table.
+- Subscription table: business, owner, plan, start date, expiry date, status, actions.
+- Assign/change plan, extend expiry, activate, suspend, and mark expired in demo state.
+- Business status and subscription status are independent.
+- Confirm changes and record them in Admin Activity.
+- No payment gateway, real subscription billing, automatic collection, or renewal charging in this phase.
+
+### 12.7 Admin activity and notifications
+- Activity table: ID, date/time, admin actor, action, related business, related owner, description.
+- Include business creation/edit/activation/suspension, owner creation/edit/disable/transfer, plan assignment/change, expiry extension, and status changes.
+- Search and filter by action, date, business, and owner.
+- New successful demo actions append entries. Do not provide edit/delete controls.
+- Notification bell opens relevant alerts and navigates to the related business/subscription.
+
+### 12.8 Demo data and functional requirements
+- Centralized demo store for businesses, owners, plans, subscriptions, usage snapshots, notifications, and audit events.
+- Seed at least 12 businesses, corresponding owners, several plans, mixed subscription statuses, and at least 15 activity entries.
+- Every create/edit/status/ownership/subscription action updates shared state and all dependent dashboard/list/detail views.
+- Add Reset Admin Demo Data, with a confirmation prompt. Do not reset the Business Owner demo store unless explicitly designed and approved.
+- Implement working navigation, search, filters, sorting, pagination, forms, validation, confirmation dialogs, notifications, responsive states, and useful empty states.
+- No backend, MongoDB, real authentication, invitations, password resets, email, payments, or real WhatsApp in this phase.
+
+### 12.9 Phase 12 acceptance
+- Admin Console is separate from Business Owner workspace.
+- All Admin routes and navigation work.
+- Dashboard metrics reconcile with seeded and modified demo data.
+- Create/edit business and owner actions work.
+- Exactly one primary owner per business is enforced in demo logic.
+- Ownership transfer is explicit and audited.
+- Business and subscription statuses remain independent.
+- Usage metrics and plan limits display correctly.
+- Activity history is append-only from the UI.
+- Existing Phases 1–11 still work.
+- No TypeScript, backend, MongoDB, or real integrations introduced.
+
+## Phase 13 — Product images in the Business Owner frontend (demo only)
+
+**Client requirement:** The current Products page and Create New Bill catalogue are text-only. Add product images so the Owner/staff can identify products visually and add the correct item to a bill quickly. The supplied screenshots show the current Add Product modal and `/billing/new` product cards; preserve the existing layout and extend it rather than redesigning the application.
+
+### 13.1 Add/Edit Product image field
+- Add an optional **Product Image** field to both Add Product and Edit Product forms.
+- Allow the user to select an image from their device; on supported mobile browsers, allow taking a photo through the native file picker/camera flow.
+- Show a preview before saving.
+- Support replacing an existing image and removing it.
+- Show clear validation for unsupported file types and files over the agreed demo limit.
+- Use a sensible demo limit (suggested: 5 MB) and accept common formats: JPEG, PNG, and WebP. Do not accept SVG or executable formats as product uploads.
+- Keep image optional: products without an image must remain valid and show a consistent placeholder/fallback.
+- Preserve all existing product fields, validation, category logic, active status, and edit behavior.
+
+### 13.2 Product list and bill catalogue presentation
+- Show a small thumbnail in each Products table/list row, with consistent dimensions and object-fit behavior.
+- Show a clear image on each product card in `/billing/new`, above or beside the product name, rate, unit, and Add action.
+- Apply the same visual treatment to Frequently Sold cards.
+- Keep cards compact and scannable; image must not push the Add action below the fold unnecessarily.
+- Preserve responsive layouts, search, category tabs, filters, pagination, and the cart.
+- Adding a product by clicking its card/Add button must continue to add the correct product; clicking/previewing an image must not accidentally add it.
+- Use a fallback placeholder for missing/broken images and accessible alt text based on product name.
+
+### 13.3 Demo image handling
+- Use local demo assets or browser-local object URLs for the frontend-only demo. Do not upload to a real cloud provider in this phase.
+- Revoke temporary object URLs when replaced/removed or when the relevant preview is disposed, to avoid memory leaks.
+- Ensure Reset Demo Data restores the seeded product-image state.
+- Seed realistic, appropriately licensed or generated demo images for the existing fictional products. Do not scrape copyrighted product photography without permission.
+- Keep image state in the same centralized demo store as product data; refresh behavior must match the existing demo persistence strategy.
+- If browser-local persistence is used, avoid storing large base64 image strings in localStorage. Prefer small seeded asset paths or IndexedDB for user-selected demo files.
+
+### 13.4 Image UX and accessibility
+- Keep thumbnail sizes, card aspect ratios, borders, and fallback styling consistent.
+- Provide keyboard-accessible controls, visible focus states, and labels for upload/replace/remove.
+- Do not rely on image color alone to distinguish products; retain product name, unit, and rate.
+- Handle slow-loading, missing, and invalid images gracefully.
+
+**Acceptance criteria:**
+- Owner can add a product with or without an image, preview it, edit/replace it, and remove it.
+- Product images appear in the Products list, All Products, category results, and Frequently Sold.
+- Images remain associated with the correct product after search, filtering, pagination, tab changes, and bill-cart interactions.
+- Products without images display a clean fallback and remain fully usable.
+- Existing product/category workflows and bill calculations continue to work.
+- Demo reset restores the original seeded image state.
+- No real storage provider, backend API, MongoDB, or production upload is introduced in this phase.
+
+**Gate:** Complete this phase and review the image UX before beginning Phase 14 QA.
+
+## Phase 14 — QA, complete demo presentation and approval gate
+
+Tasks:
+1. Run unit/component tests and production build.
+2. Test every Business Owner and Admin route.
+3. Test the full business flow: dashboard → categories/products → customer selection → bill creation → print/PDF → partial payment → Payments → reminder preview/simulation → reports → reset.
+4. Test Admin flow: dashboard → create business/owner → edit business → suspend/reactivate → transfer ownership → change subscription → view usage → review activity → reset Admin demo.
+5. Verify responsive layouts, validation, empty/error states, and cross-page state consistency.
+6. Fix regressions and prepare client demo notes.
+7. Present included features, exclusions, limitations, and backend scope for approval.
+
+**Hard gate:** Do not begin production backend implementation until the client explicitly approves the demo, backend scope, and commercial terms. Demo approval does not authorize real WhatsApp messages.
+
+# Stage B — Complete SaaS backend and production integration
+
+## Phase 15 — Backend architecture, data model and API specification
+
+### Product image architecture requirements
+- Add product-image metadata to the Product model, not raw image bytes. Store fields such as storage provider/key, safe delivery URL or URL derivation data, MIME type, byte size, width/height if available, upload timestamp, and optional alt text.
+- A product has zero or one primary image in the initial release. Design the model so multiple gallery images can be added later without forcing that scope now.
+- Choose and document an object-storage provider during architecture (for example, Cloudinary or an S3-compatible object store such as Cloudflare R2). Compare cost, upload flow, transformations, access control, and operational complexity before choosing. Do not assume the provider or create paid resources without approval.
+- Store image files in object storage; do not store binary image data in MongoDB or rely on local server disk in production.
+- Define a tenant-scoped object key convention, such as `businesses/{businessId}/products/{productId}/{uniqueFileId}`. Never accept an arbitrary storage key or image URL from the client as proof of ownership.
+- Define upload authorization, file validation, replacement, removal, orphan cleanup, and delivery/access policy.
+- Decide whether product images are public-read or delivered through controlled URLs. Product images are business catalogue data; this decision must not expose unrelated tenant files.
+- Define limits for file size, allowed MIME types, image dimensions, and any image transformation/compression. Enforce limits server-side, regardless of frontend validation.
+- Product image upload and deletion must be tenant-scoped and covered by cross-tenant security tests.
+
+
+Design and obtain approval before implementation.
+
+### Architecture
+- Shared JavaScript Express backend and shared MongoDB database initially.
+- Separate platform Admin route group and tenant Business route group.
+- Centralized configuration, validation, error handling, logging, service/repository boundaries, and API versioning conventions.
+- Secure authentication/session strategy; cookie-based sessions where appropriate to the existing deployment.
+- Server-side active-business resolution from authenticated identity and membership.
+- Define staff permission matrix and business membership lifecycle.
+- Define background job strategy for reminders, subscription expiry alerts, and provider callbacks.
+- Define file storage, invoice/PDF access, export, backup, retention, and migration strategy.
+
+### Core models
+Design fields, relationships, indexes, lifecycle, and validation for:
+- `Business`
+- `User`
+- `Membership`
+- `Invitation` (if approved)
+- `SubscriptionPlan`
+- `Subscription`
+- `Category`
+- `Product`
+- `Customer`
+- `Bill`
+- `Payment`
+- `AuditLog`
+- `BusinessUsageSnapshot` or equivalent usage aggregation
+- `WhatsAppBusinessConfig`
+- `CustomerMessagingConsent`
+- `MessageTemplate`
+- `MessageLog`
+- `WebhookEvent` / provider event records
+- `ScheduledJob` or reminder schedule records where needed
+
+### Required relationships
+- A Business has one current primary Owner and may have Staff memberships.
+- User identity and business membership are separate concepts.
+- Ownership transfer changes the primary owner/membership state while preserving historical records.
+- Each tenant-owned record is associated with one `businessId`.
+- Subscription belongs to a business and references a plan/version.
+- WhatsApp configuration, consent, message history, and usage attribution belong to the relevant business.
+- Audit records identify actor, action, target, business scope where applicable, timestamp, and safe metadata.
+
+### Tenant isolation — non-negotiable
+- Every tenant-owned record has a required `businessId`.
+- Derive business context from authenticated server-side session and validated membership.
+- Never trust client-supplied `businessId` in body/query/URL/local storage as authorization.
+- Scope every read/write/update/delete/ID lookup/count/report/aggregation/export/file/message/job to authenticated business.
+- Validate that referenced customer/product/category/bill/payment belongs to the same business.
+- Tenant A must never read, update, delete, or reference Tenant B data.
+- SaaS Admin routes require explicit platform-level role authorization.
+- SaaS Admin does not automatically receive access to tenant financial/customer data.
+- Any exceptional support access must require explicit authorization, reason, scope, expiry, and audit trail.
+- Tenant-scoped unique indexes for category names and invoice numbers where appropriate.
+- Frequently Sold uses only the current tenant's eligible bill history.
+- Automated cross-tenant tests are required before feature APIs proceed.
+
+### Financial and operational correctness
+- Server recalculates line totals, discounts/taxes if approved, grand total, paid amount, and balance due.
+- Bill items preserve product name/unit/rate snapshots.
+- Invoice numbering is unique within a business and safe under concurrent bill creation.
+- Payment operations use transactions/atomic conditional updates or another proven concurrency-safe strategy.
+- Prevent overpayment, duplicate payment, and duplicate request processing.
+- Define bill cancellation/void/return/refund rules before implementation.
+- Validate currency precision and store money using integer minor units (paise for INR) where suitable.
+
+Deliverables: approved architecture, ERD/relationship specification, API inventory, role/permission matrix, tenant threat model, index plan, migration plan, and test plan.
+
+**Gate:** no backend implementation until architecture is reviewed and approved.
+
+## Phase 16 — Backend foundation, configuration and authentication
+
+Tasks:
+1. Create/extend JavaScript Express server using existing repository conventions.
+2. Validate environment variables at startup; fail safely when required configuration is missing.
+3. Configure MongoDB/Mongoose connection, indexes, health checks, graceful shutdown, and safe seed scripts.
+4. Add centralized request validation, error responses, logging, and security middleware.
+5. Implement password hashing and secure authentication/session lifecycle.
+6. Implement login, logout, session validation, password reset/invitation strategy if approved, and account disable handling.
+7. Implement SaaS Admin, Business Owner, and Staff role primitives.
+8. Ensure no credentials or tokens appear in responses/logs.
+9. Add authentication and role tests.
+
+Acceptance: unauthenticated protected requests fail; disabled users cannot continue using sessions; secrets are not committed or exposed; production auth is not simulated in the frontend.
+
+## Phase 17 — SaaS Admin business and owner management APIs
+
+Implement platform-level Admin APIs, separate from tenant APIs.
+
+### Business management
+- Create business and initial primary owner as one safe operation.
+- List/search/filter/sort/paginate businesses.
+- Retrieve business profile and high-level details.
+- Edit business profile and administrative metadata.
+- Activate, suspend, reactivate, and mark pending activation with reason and actor.
+- Do not delete a business as a normal lifecycle action; define archive/closure separately.
+- Enforce unique business identifiers and any approved unique contact constraints.
+- Ensure business creation is transactional or safely compensating if owner creation fails.
+
+### Owner management
+- Create owner only when business has no primary owner, except the dedicated transfer workflow.
+- List/search/filter/paginate owners and view owner details.
+- Update owner profile and activate/disable account.
+- Transfer ownership with confirmation/reason, atomic primary-owner reassignment, membership history preservation, session/security handling, and audit entry.
+- Prevent accidental multiple primary ownership assignments.
+- Preserve previous owner identity and historical actions.
+
+### Admin access control
+- Protect every endpoint with platform Admin authorization.
+- Do not expose tenant customer/invoice/payment records through these APIs.
+- Add tests for role denial, unauthorized business access, owner conflicts, and concurrent ownership transfers.
+
+Acceptance: Admin can provision and manage multiple businesses and owners; ownership invariants hold under failure/concurrency; all sensitive actions are audited.
+
+## Phase 18 — Subscription plans, subscriptions and entitlement enforcement
+
+### Plan management
+- Admin-only create/list/read/update/deactivate plan APIs.
+- Version or snapshot plan terms so later plan edits do not silently rewrite existing subscription agreements.
+- Define plan price, billing interval, product/staff/storage limits, feature entitlements, and status.
+- Prevent deletion of plans referenced by subscriptions; use inactive/retired status.
+
+### Business subscriptions
+- Assign plan to a business.
+- Change/upgrade/downgrade plan with effective-date rules.
+- Start trial, activate, suspend, expire, renew/extend expiry.
+- Keep subscription status independent from business status and user account status.
+- Store lifecycle history and actor/reason.
+- Calculate expiry and remaining time consistently using UTC timestamps and business display timezone.
+- Implement subscription expiry alerts and admin views.
+
+### Entitlement enforcement
+- Enforce plan limits on backend writes, not just UI display.
+- Define safe behavior when a business exceeds a limit after downgrade.
+- Do not delete existing data on downgrade; block or warn on new additions according to approved policy.
+- Expose safe entitlement/usage summaries to the business workspace.
+
+### Payments for SaaS subscriptions
+- This roadmap phase does not assume a payment gateway. First implement admin-managed subscription status and manual/offline payment notes only if approved.
+- Integrate automated subscription collection/payment gateway only in a separately scoped and approved phase.
+
+Acceptance: subscription lifecycle is auditable; limits are enforced server-side; business suspension and subscription expiry remain distinct.
+
+## Phase 19 — Admin dashboard, usage analytics and audit APIs
+
+### Admin dashboard APIs
+- Aggregate total businesses, active/suspended/pending businesses, owners, active/trial/expired subscriptions.
+- Business registrations over time.
+- Subscription status distribution.
+- Recently created businesses and recent administrative activity.
+- Alerts for pending activation and upcoming/expired subscriptions.
+
+### Usage metrics
+- Tenant-scoped counts for products, customers, bills, payments, staff, and storage estimate.
+- Define whether counts are live or periodically snapshotted.
+- Avoid exposing tenant-level financial/customer details.
+- Ensure usage queries cannot leak cross-tenant data.
+- Add caching/aggregation only with correct invalidation and tenant scope.
+
+### Audit and activity
+- Record actor, action, target type/id, business scope, timestamp, outcome, reason, and safe metadata.
+- Include business creation/status changes, owner creation/disable/transfer, subscription changes, support access, and security-sensitive events.
+- Audit logs are append-only at application level; restrict database-level mutation permissions.
+- Admin list/filter/paginate activity; business-specific administrative activity.
+- Do not log passwords, access tokens, full payment credentials, or unnecessary personal data.
+
+Acceptance: dashboard totals reconcile with source records; usage is high-level only; audit history is complete, immutable through normal APIs, and access-controlled.
+
+## Phase 20 — Tenant isolation and security proof gate
+
+Before implementing the remaining tenant feature APIs:
+- Implement reusable server-derived tenant context and tenant-scoped query/service patterns.
+- Require `businessId` on all tenant-owned models.
+- Add tenant-scoped indexes and uniqueness constraints.
+- Test direct cross-tenant document ID access.
+- Test cross-tenant customer/product/category/bill/payment references.
+- Test list, search, pagination, counts, reports, aggregates, exports, files, and jobs.
+- Test Business Owner versus Staff permissions.
+- Test SaaS Admin cannot access private tenant records through ordinary Admin APIs.
+- Test ownership transfer and suspended/disabled account behavior.
+- Test tenant-specific invoice numbering and Frequently Sold.
+- Add negative tests for manipulated body/query/URL business IDs.
+
+**Hard gate:** Do not proceed until automated tests prove Tenant A cannot read, update, delete, or reference Tenant B data through any tested path.
+
+## Phase 21 — Categories and products APIs
+
+### Product image upload and lifecycle APIs
+- Extend Product schema and Zod/request validation for optional image metadata.
+- Implement an authenticated, tenant-scoped upload-initiation endpoint. The server verifies the caller's permission, confirms the product belongs to the active business, and returns a short-lived upload authorization (for example, a presigned upload URL) or uses a server-mediated upload if the selected provider requires it.
+- Implement upload-completion/confirmation so the backend verifies the uploaded object exists and matches the expected tenant, product, MIME type, size, and upload token before attaching it to the product.
+- Implement replace/remove image operations. Replacing an image must not leave the previous object orphaned; use safe cleanup after the new image is confirmed. Removing an image clears the Product reference and schedules/deletes the old object safely.
+- The client must never be allowed to choose another tenant's object key, attach an arbitrary external URL, or delete an arbitrary storage object.
+- Validate actual file content/signature where supported, not only the browser-provided MIME type or filename extension.
+- Generate safe unique object names; do not use user-supplied filenames as storage paths.
+- Make upload confirmation and deletion idempotent. Handle interrupted uploads and abandoned upload intents with expiry/cleanup.
+- Return only the image metadata/delivery URL needed by authorized product-list and bill-catalogue views.
+- Enforce subscription storage limits if product-image storage is included in plan entitlements; define behavior when a business reaches its limit.
+- Add audit events for relevant image changes without logging signed URLs, tokens, or secrets.
+
+**Image API tests:**
+- Owner can upload/replace/remove images only for products in their own business.
+- Staff can do so only with the relevant product-management permission.
+- Tenant A cannot upload to, attach, view private delivery for, replace, or delete Tenant B's image.
+- Reject oversized files, unsupported formats, invalid content, expired upload authorizations, mismatched product/business IDs, and arbitrary external URLs.
+- Verify old images are cleaned up safely and failed replacements preserve the currently attached image.
+
+
+Tasks:
+- Category model/API with businessId, normalized name, display name, active state, timestamps, actor fields.
+- Tenant-scoped case-insensitive uniqueness.
+- Owner-authorized create/read/update/deactivate/reactivate/delete with safe reassignment rules.
+- Product CRUD, search, filters, pagination, active state, custom units, validation.
+- Validate product category belongs to same business.
+- Prevent inactive-category products from new bills unless policy permits.
+- Preserve historical item snapshots.
+- Frequently Sold service based on current business's eligible bill history and approved window/ranking.
+
+Acceptance: same category name may exist in different businesses; duplicate within one business is blocked; cross-tenant category references fail; history remains stable.
+
+## Phase 22 — Customers APIs
+
+Tasks:
+- Tenant-scoped customer create/read/update/list/search/detail.
+- Name/mobile lookup with explicit ambiguity handling.
+- Pagination and filters.
+- Customer bill/payment summaries restricted to the same business.
+- Draft-customer bill flow must not persist an orphan record if bill creation fails.
+- Define duplicate customer policy (same name/mobile) and normalization rules.
+
+Acceptance: cross-tenant customer IDs are rejected; matching is predictable; customer history is tenant-scoped.
+
+## Phase 23 — Bills, invoice numbering and invoice data APIs
+
+Tasks:
+- Tenant-scoped bill model and item snapshots.
+- Business-scoped invoice numbering safe under concurrent requests.
+- Create/list/detail/search/filter bill APIs.
+- Validate customer and products belong to the current business.
+- Server-authoritative totals and payment status.
+- Validate quantities, rates, adjustments, and currency precision.
+- Define cancel/void/return/refund rules and immutable history.
+- Provide invoice data to the existing print/PDF frontend.
+- Ensure invoice/PDF retrieval is tenant-authorized.
+
+Acceptance: server totals are authoritative; invoice numbers do not collide across concurrent requests; historical snapshots remain stable; partial/unpaid/paid flows pass.
+
+## Phase 24 — Payments, balances and statements APIs
+
+Tasks:
+- Tenant-scoped payment model and payment recording APIs.
+- Validate payment against current bill/customer outstanding balance.
+- Preserve each payment as a separate immutable financial event with correction/reversal strategy.
+- Prevent over-collection, duplicate requests, and concurrent balance corruption.
+- Add payment history, customer statements, outstanding balances, and payment summaries.
+- Define supported payment methods and reference fields.
+- Add reconciliation tests for partial/full payments and multiple bills per customer.
+
+Acceptance: payment records remain auditable; balances reconcile; duplicate/concurrent requests cannot corrupt balances; all endpoints pass tenant tests.
+
+## Phase 25 — Business dashboard and reports APIs
+
+Tasks:
+- Tenant-scoped dashboard summaries.
+- Sales/billing reports, collection reports, outstanding reports, date filters, and pagination.
+- Server-side aggregation with timezone-consistent business dates.
+- Ensure reports reconcile with bills and payments.
+- Prevent cross-tenant aggregation or cache-key leakage.
+
+Acceptance: reports match source transactions and cannot include another business's data.
+
+## Phase 26 — Staff management and business settings APIs
+
+Tasks:
+- Owner-managed staff invitations/creation according to approved invitation flow.
+- Membership lifecycle and explicit permission matrix.
+- Enforce permissions on every backend operation.
+- Business profile, contact/address, logo/file metadata, invoice preferences, numbering settings, timezone, currency, and supported units.
+- Validate uploads and tenant-scope file access.
+- Record security-sensitive membership/settings changes in audit history.
+
+Acceptance: staff permissions are enforced server-side; business settings are isolated; files cannot be accessed across tenants.
+
+## Phase 27 — Frontend integration with production SaaS APIs
+
+### Product image frontend integration
+- Replace demo object/local asset handling with the approved backend upload flow and object-storage delivery.
+- Integrate image upload, preview, replace, remove, progress, retry, and error states in Add/Edit Product.
+- Load product thumbnails/images in Products, All Products, category tabs, and Frequently Sold from the authenticated business's product data.
+- Keep a placeholder for products without images and handle unavailable/expired delivery URLs gracefully.
+- Ensure image upload failure does not silently save a broken image reference or corrupt other product fields.
+- Ensure image changes are reflected consistently across Products and Create New Bill without requiring a full application reset.
+- Verify mobile camera/file-picker behavior and responsive image rendering.
+
+
+Tasks:
+1. Create a consistent API client and environment configuration.
+2. Integrate real authentication/session handling.
+3. Connect Admin Console to Admin APIs.
+4. Connect Business Owner pages to tenant APIs.
+5. Replace demo data page by page; do not silently fall back to mock data in production.
+6. Add loading, empty, error, retry, validation, unauthorized, and expired-session states.
+7. Preserve approved UI and invoice format.
+8. Add end-to-end tests for Admin onboarding, Owner access, business workflows, subscription changes, and tenant boundaries.
+9. Keep demo mode separate from production mode.
+
+Acceptance: both Admin and Business Owner experiences use production APIs; no fake success states; tenant isolation remains enforced.
+
+# Stage C — Automated WhatsApp messages and payment reminders
+
+## Phase 28 — WhatsApp product decisions, Meta readiness and separate approval
+
+Before coding:
+- Confirm the client/business explicitly approves real WhatsApp messages and any associated Meta/provider charges.
+- Choose the official Meta WhatsApp Business Platform Cloud API unless another provider is separately approved.
+- Decide the operating model: each business connects/authorizes its own WhatsApp Business Account and phone number, or another supported Meta-approved onboarding arrangement. Do not send all businesses' messages through one unapproved shared identity.
+- Confirm business ownership/control of WhatsApp Business Account and phone number.
+- Confirm Meta app/business setup, phone number registration, display name and verification requirements as applicable.
+- Define whether bill notifications are in scope in addition to payment reminders.
+- Define reminder triggers, schedule, frequency, quiet hours, timezone, grace period, overdue eligibility, retry policy, and maximum reminders per bill/customer.
+- Define message template wording, languages, variables, approval process, and template categories under current Meta rules.
+- Define customer opt-in capture, evidence, opt-out handling, and suppression rules.
+- Define who pays provider charges and how per-business usage is measured.
+- Obtain written approval from platform operator and each participating business as required.
+
+**Hard gate:** no live Meta connection, credential collection, template submission, or real send until approval and account readiness are confirmed.
+
+## Phase 29 — WhatsApp configuration, consent and template management
+
+Tasks:
+- Create per-business WhatsApp configuration and secure credential/reference storage.
+- Prefer supported Meta Embedded Signup or approved onboarding flow where appropriate; never ask owners to paste long-lived secrets into frontend fields.
+- Store tokens and app secrets only in backend secret storage/encrypted credential storage appropriate to deployment.
+- Configure phone number ID, WhatsApp Business Account identity, connection status, webhook subscription, and token health without exposing secrets.
+- Add business-level enable/disable controls and permission checks.
+- Add customer messaging consent records: customer, business, channel, consent state, source, timestamp, wording/version, and opt-out timestamp.
+- Support opt-out and suppression; do not send to opted-out or non-consenting recipients where consent is required.
+- Manage approved templates and language versions; validate variables before use.
+- Recheck current Meta policies and technical requirements during implementation; do not rely on stale assumptions.
+
+Acceptance: each business's configuration is isolated; credentials never reach frontend/logs; only eligible opted-in recipients and approved templates can be used.
+
+## Phase 30 — Payment reminder rules and scheduling engine
+
+Tasks:
+- Implement a configurable per-business reminder policy.
+- Support automatic reminder scheduling for eligible overdue/outstanding bills only after the business owner enables it and chooses approved settings.
+- Suggested configurable controls: reminder after due date or configured interval, maximum reminders per bill, minimum gap between reminders, permitted days/hours, business timezone, and pause/disable.
+- Do not assume a fixed reminder frequency; obtain business approval for the policy.
+- Recalculate outstanding balance immediately before sending; cancel queued reminders if bill becomes fully paid, void, disputed, or otherwise ineligible.
+- Prevent reminders for zero/negative balance, opted-out recipients, invalid phone numbers, suspended businesses, disconnected WhatsApp accounts, or unapproved templates.
+- Support manual one-click Payment Reminder from Payments page.
+- Add idempotency keys and unique constraints so duplicate jobs/events cannot send duplicate reminders.
+- Use a durable background job/queue with retry, backoff, dead-letter/failure visibility, and per-business rate limits.
+- Provide a dry-run/test mode and clear preview before enabling automation.
+- Add business-level pause all reminders and per-customer suppression.
+
+Acceptance: no duplicate reminders; no reminder after full payment; policy and timezone are respected; failures are visible and safely retryable.
+
+## Phase 31 — WhatsApp send service, webhooks and message history
+
+Tasks:
+1. Implement a backend-only Meta Cloud API client/service.
+2. Send approved template messages with validated customer/bill variables.
+3. Associate every send with business, customer, bill, initiating user or scheduler, template, and idempotency key.
+4. Store provider message ID and safe request/result metadata.
+5. Verify webhook signatures/tokens using current Meta requirements.
+6. Process provider status callbacks idempotently.
+7. Track states accurately: queued, submitted/accepted, sent, delivered, read, failed (only as supported by provider evidence).
+8. Handle rate limits, token expiry, provider outages, invalid recipients, template rejection, and permanent/transient errors.
+9. Never claim Sent/Delivered/Read without provider evidence.
+10. A WhatsApp outage must not roll back a saved bill or payment.
+11. Store message history tenant-scoped and attribute usage/cost estimates to the correct business.
+12. Never log access tokens, full secrets, or unnecessary customer content.
+
+Acceptance: verified webhooks update accurate statuses; retries do not duplicate sends; tenant data/configuration cannot cross; business transactions remain independent of messaging failures.
+
+## Phase 32 — Business Owner WhatsApp settings and reminder UI
+
+Tasks:
+- WhatsApp connection status and setup guidance.
+- Enable/disable automatic reminders.
+- Configure approved reminder policy and quiet hours.
+- View template status and permitted languages.
+- View message history and statuses.
+- Display opt-in/opt-out state and suppression reason where appropriate.
+- Payments page retains Record Payment and Payment Reminder actions.
+- Manual reminder preview shows customer, bill, balance, and template before sending.
+- Show queued/accepted/sent/delivered/read/failed only according to verified backend/provider state.
+- Provide pause/resume controls and safe error messages.
+- Provide per-business usage counters and limits if applicable.
+
+Acceptance: Business Owner controls only their own WhatsApp setup; Staff requires explicit permission; no cross-tenant message visibility; UI statuses match provider evidence.
+
+## Phase 33 — WhatsApp compliance, reliability and end-to-end tests
+
+Tasks:
+- Test consent, opt-out, invalid number, template rejection, quiet hours, disabled automation, fully paid bill, partially paid bill, voided bill, suspended business, disconnected account, and expired credentials.
+- Test duplicate scheduler execution, retries, webhook replay, out-of-order callbacks, rate limits, and provider downtime.
+- Verify tenant separation for credentials, templates, customers, message logs, webhooks, and usage.
+- Test manual and automatic reminders with approved test recipients.
+- Confirm reminder content uses the latest outstanding balance at send time.
+- Confirm no unapproved recurring schedule or template is active.
+- Review current Meta policy, template rules, customer service windows, opt-in, pricing, and regional requirements.
+- Document incident handling, opt-out support, credential rotation, and disable-all procedure.
+
+Acceptance: end-to-end tests pass; no duplicate or ineligible reminders; provider evidence is respected; audit and consent history are retained.
+
+# Stage D — Production readiness and multi-business rollout
+
+## Phase 34 — Production security, reliability and operations
+
+Tasks:
+- Production environment separation and secure secret management.
+- HTTPS, CORS, CSRF/session protections as applicable, secure cookies, security headers, rate limits, request validation, and abuse controls.
+- Database indexes, backup schedule, restore drills, and retention policy.
+- Error monitoring, structured logs, metrics, health checks, alerts, and incident procedures.
+- Concurrency tests for invoice numbering and payment operations.
+- Background job monitoring, retry/dead-letter handling, and scheduler recovery.
+- File/PDF access control and storage lifecycle.
+- Audit log review and access-control review.
+- Credential rotation and WhatsApp emergency disable procedure.
+- Data export, account closure, and deletion/retention workflows.
+- Document deployment, rollback, and disaster recovery.
+
+Acceptance: security review and restore drill completed; critical tests pass; operational ownership documented.
+
+## Phase 35 — First pilot launch: Sarthak Traders
+
+Tasks:
+- Create Sarthak Traders through SaaS Admin onboarding.
+- Create/verify its primary Owner account.
+- Configure business profile, invoice settings, products, categories, customers, and subscription.
+- Import or enter only client-approved data using a reviewed migration process.
+- Verify bills, payments, balances, invoices, reports, and tenant isolation.
+- Configure WhatsApp only after separate approval, Meta readiness, and customer consent setup.
+- Test manual reminder before enabling any automatic reminder policy.
+- Train Owner/staff, collect feedback, fix pilot issues, and obtain written acceptance.
+
+Acceptance: Sarthak Traders operates in its own isolated tenant; data reconciles; client accepts the pilot.
+
+## Phase 36 — Onboard and manage additional businesses
+
+Tasks:
+- Create each new business through the same SaaS Admin workflow.
+- Create its primary Owner and configure its subscription.
+- Configure business profile, units, categories, invoice preferences, staff, and WhatsApp connection independently.
+- Verify tenant isolation before production access.
+- Train each Owner/staff and confirm support process.
+- Track high-level usage and subscription status in Admin Console.
+- Enable WhatsApp automation only for businesses that separately configure and approve it.
+- Collect feedback and prioritize reusable improvements; do not create client-specific code forks for ordinary configuration differences.
+
+Acceptance: multiple independent businesses use the same application safely; SaaS Admin can manage lifecycle and subscriptions; no tenant can access another tenant's data or messaging identity.
+
+---
+
+## 5. Suggested navigation
+
+### SaaS Admin Console
+1. Overview
+2. Businesses
+3. Owners
+4. Subscriptions
+5. Activity
+6. Platform Settings
+
+### Business Owner workspace
+1. Dashboard
+2. Products
+3. Customers
+4. Bills
+5. Payments
+6. Reports
+7. Settings
+8. WhatsApp (inside Settings or a dedicated integration section, subject to final UI decision)
+
+Make Create New Bill easy to access from Dashboard and Bills.
+
+## 6. Demo seed data
+
+- Suggested editable demo categories: Cement, Steel, Sand, Aggregate, Bricks, Other. These are examples only, not a hardcoded permanent list.
+- Use fictional product prices/units and fictional customer records.
+- Suggested demo customer names: Rahul Patil, Priya Sharma, Rakesh Yadav, Sneha Gupta, Amit Kumar, Vikash Singh.
+- Use clearly fictional mobile numbers; never use real customer personal data without authorization.
+- Admin demo should include at least 12 fictional businesses, including Sarthak Traders, with varied business types, owners, plans, statuses, and usage.
+
+## 7. Testing and quality requirements for every phase
+
+Every implementation phase must:
+- Inspect current repository and Git status before editing.
+- Follow existing project conventions unless a documented reason requires change.
+- Use JavaScript only.
+- Keep unrelated functionality unchanged.
+- Add/update tests for changed behavior.
+- Include authorization and tenant-isolation tests for every new tenant-owned API.
+- Run relevant test suite, lint (if configured), and production build.
+- Report commands and actual results; never claim a command passed if it was not run.
+- Report added, modified, and removed files.
+- List known issues and unresolved decisions.
+- Provide a concise handoff note with exact next phase.
+- Stop at the stated approval gate.
+
+## 8. Global checklist
+
+### Frontend demo
+- [ ] JavaScript only.
+- [ ] Responsive Business Owner application.
+- [ ] Demo Mode indicator and Reset Demo Data.
+- [ ] Fictional data only.
+- [ ] Dynamic Owner-managed categories.
+- [ ] Frequently Sold derived from demo bill history.
+- [ ] Category browsing does not clear cart.
+- [ ] A4-friendly invoice with paid/due/status.
+- [ ] Payments page has Record Payment and Payment Reminder.
+- [ ] Customers list has neither payment action.
+- [ ] Reminder is simulated; no real message sent.
+- [ ] Separate SaaS Admin Console.
+- [ ] Admin can demo-manage multiple businesses and owners.
+- [ ] Ownership transfer is explicit and logged.
+- [ ] Subscription and business statuses are independent.
+- [ ] Admin activity and usage overview work.
+- [ ] Product image upload/preview/replace/remove works in the frontend demo.
+- [ ] Product thumbnails appear in Products, All Products, category results, and Frequently Sold.
+- [ ] Missing product images have a consistent fallback.
+- [ ] Existing Business Owner features remain intact.
+- [ ] Tests and production build pass.
+
+### Backend and SaaS
+- [ ] SaaS Admin, Business Owner, and Staff roles enforced server-side.
+- [ ] Admin APIs separated from tenant APIs.
+- [ ] Business onboarding creates exactly one primary owner.
+- [ ] Ownership transfer is atomic and auditable.
+- [ ] Subscription plans, lifecycle, and entitlements enforced server-side.
+- [ ] Required businessId on every tenant-owned record.
+- [ ] Server-derived tenant context.
+- [ ] All queries, files, jobs, and aggregations tenant-scoped.
+- [ ] Cross-tenant ID/reference tests pass.
+- [ ] Owner/Staff permissions enforced server-side.
+- [ ] Server-authoritative financial calculations.
+- [ ] Payment concurrency/idempotency handled.
+- [ ] Business-scoped invoice numbering.
+- [ ] Historical item snapshots preserved.
+- [ ] Product image metadata stored separately from binary files.
+- [ ] Product image storage, upload authorization, validation, replacement, deletion, and cleanup are tenant-scoped.
+- [ ] Cross-tenant product-image access and mutation tests pass.
+- [ ] Admin usage metrics do not expose tenant financial/customer details.
+- [ ] Secrets protected; sensitive actions audited.
+
+### WhatsApp automation
+- [ ] Separate written approval for real messages and costs.
+- [ ] Each business's WhatsApp identity/configuration isolated.
+- [ ] Meta account/phone readiness confirmed.
+- [ ] Customer consent and opt-out handled.
+- [ ] Approved templates and languages used.
+- [ ] Tokens stored server-side only.
+- [ ] Automatic reminder policy explicitly enabled by each business.
+- [ ] No reminders for paid/void/ineligible bills.
+- [ ] Idempotency, durable queue, retries, and webhook verification implemented.
+- [ ] Status reflects provider evidence.
+- [ ] No unapproved recurring reminders.
+- [ ] Message logs and usage tenant-scoped and audited.
+
+## 9. Required phase handoff report
+
+At the end of each phase, report:
+- Phase number/name and status: Complete / Blocked / Needs review.
+- Implemented features.
+- Exact files created/changed/removed.
+- Routes/screens/APIs/models affected.
+- Exact tests/build commands and actual results.
+- Known issues and unfinished work.
+- Decisions requiring approval.
+- Proposed next phase and why it is safe to proceed.
+- Whether the work is demo-only, backend-connected, or using a live provider.
+
+Do not automatically start the next phase.
+
+## 10. First instruction to Antigravity
+
+Start with **Phase 0 only**. Inspect the current workspace, Git status, Node/npm versions, scripts, frontend/backend/database setup, routes, pages, reusable components, styling, and assets. Report existing state, risks, and a proposed implementation sequence for the already-approved frontend demo and Admin Console.
+
+**Do not write or modify application code in Phase 0. Do not connect MongoDB. Do not implement Meta WhatsApp API. Wait for approval before Phase 1.**
+
+## 11. Non-negotiable sequence
+
+1. Inspect and plan.
+2. Complete the Business Owner frontend demo (Phases 0–11).
+3. Build the separate SaaS Admin frontend (Phase 12).
+4. Add product-image UX to the frontend demo (Phase 13).
+5. Complete QA and present the full demo (Phase 14).
+6. Obtain explicit approval for backend scope.
+7. Approve architecture and data model, including product-image storage provider and upload lifecycle.
+8. Build secure backend authentication and Admin business/owner management.
+9. Implement subscription lifecycle, entitlements, Admin dashboard, usage, and audit APIs.
+10. Prove tenant isolation before completing tenant feature APIs.
+11. Implement categories/products APIs and secure product-image upload, replacement, delivery, deletion, and cleanup.
+12. Implement customers, bills, payments, reports, staff, and settings APIs.
+13. Integrate both frontends with the production backend, including product-image uploads and rendering.
+14. Obtain separate approval for real WhatsApp integration and costs.
+15. Configure each business's WhatsApp identity and customer consent.
+16. Implement approved automatic payment reminder scheduling, sending, webhooks, statuses, and message history.
+17. Complete production readiness.
+18. Launch Sarthak Traders pilot and then onboard additional businesses through the same SaaS Admin Console.
+
+**Never treat frontend demo approval as automatic approval for real WhatsApp messaging. Never send reminders without the business's explicit enablement, eligible outstanding balance, required customer consent, and an approved template/provider path.**
