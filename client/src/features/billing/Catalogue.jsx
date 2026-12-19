@@ -5,6 +5,7 @@ import Field from '../../components/Field.jsx'
 import { EmptyState } from '../../components/states.jsx'
 import { useDemoData } from '../../data/store.js'
 import { formatINR } from '../../lib/money.js'
+import ProductImage from '../products/ProductImage.jsx'
 import { WINDOW_DAYS, frequentlySold, sellableProducts } from './frequentlySold.js'
 
 function ProductGrid({ products, onAdd }) {
@@ -12,6 +13,7 @@ function ProductGrid({ products, onAdd }) {
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
       {products.map((product) => (
         <li key={product.id} className="flex flex-col rounded-lg border border-slate-200 p-3">
+          <div className="mb-2"><ProductImage product={product} size="card" /></div>
           <p className="text-sm font-semibold">{product.name}</p>
           <p className="mb-2 text-sm text-slate-500">{formatINR(product.ratePaise)} / {product.unit}</p>
           <Button size="sm" className="mt-auto" aria-label={`Add ${product.name}`} onClick={() => onAdd(product)}>

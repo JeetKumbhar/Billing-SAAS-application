@@ -11,6 +11,7 @@ import Table from '../components/Table.jsx'
 import { EmptyState } from '../components/states.jsx'
 import { useDemoData } from '../data/store.js'
 import CategoryManager from '../features/products/CategoryManager.jsx'
+import ProductImage from '../features/products/ProductImage.jsx'
 import ProductForm from '../features/products/ProductForm.jsx'
 import { filterProducts, paginate } from '../features/products/catalog.js'
 import { formatINR } from '../lib/money.js'
@@ -31,7 +32,7 @@ export default function Products() {
   })
 
   const columns = [
-    { key: 'name', header: 'Product' },
+    { key: 'name', header: 'Product', render: (p) => <span className="flex items-center gap-3"><ProductImage product={p} /><span>{p.name}</span></span> },
     {
       key: 'category',
       header: 'Category',
