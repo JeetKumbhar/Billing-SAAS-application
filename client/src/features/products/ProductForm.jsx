@@ -4,6 +4,9 @@ import Field from '../../components/Field.jsx'
 import { useToast } from '../../components/toastContext.js'
 import { demoStore, useDemoData } from '../../data/store.js'
 import { UNITS, saveProduct } from './catalog.js'
+import { imageStore } from './imageStore.js'
+import { imageMeta } from './productImage.js'
+import ProductImageField from './ProductImageField.jsx'
 
 const OTHER = 'Other'
 
@@ -20,14 +23,28 @@ export default function ProductForm({ product, onClose }) {
     description: product?.description ?? '',
     active: product?.active ?? true,
   }))
+  const [imageChange, setImageChange] = useState(null) // { file } | { removed: true } | null
+  const [saving, setSaving] = useState(false)
   const bind = (key) => ({ value: form[key], onChange: (event) => setForm({ ...form, [key]: event.target.value }) })
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault()
+    if (saving) return
     const unit = form.unitChoice === OTHER ? form.customUnit : form.unitChoice
-    const result = saveProduct(demoStore.getData(), { ...form, unit, id: product?.id })
+    const previous = product?.image ?? null
+    const newKey = imageChange?.file ? `img-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}` : null
+    const image = newKey ? imageMeta(imageChange.file, newKey) : imageChange?.removed ? null : previous
+    const result = saveProduct(demoStore.getData(), { ...form, unit, id: product?.id, image })
     if (result.errors) return setErrors(result.errors)
-    demoStore.update(() => result.data)
+    setSaving(true)
+    try {
+      if (newKey) await imageStore.put(newKey, imageChange.file)
+      demoStore.update(() => result.data)
+      // The old file is only discarded after the product points at the new one.
+      if (previous?.key && previous.key !== image?.key) await imageStore.remove(previous.key)
+    } finally {
+      setSaving(false)
+    }
     showToast(product ? 'Product updated' : 'Product added', 'success')
     onClose()
   }
@@ -47,13 +64,15 @@ export default function ProductForm({ product, onClose }) {
       </Field>
       {form.unitChoice === OTHER && <Field label="Custom unit" required error={errors.unit} {...bind('customUnit')} />}
       <Field as="textarea" label="Description" rows={2} className="sm:col-span-2" {...bind('description')} />
+      <ProductImageField image={product?.image} value={imageChange} onChange={setImageChange} />
+      {errors.image && <p role="alert" className="text-xs text-red-600 sm:col-span-2">{errors.image}</p>}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} />
         Active
       </label>
       <div className="flex justify-end gap-2 sm:col-span-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="submit">Save</Button>
+        <Button type="submit" disabled={saving}>Save</Button>
       </div>
     </form>
   )

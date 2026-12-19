@@ -1,5 +1,6 @@
 // Product and category rules. Each change returns { data } or { errors }, never mutating input.
 import { toPaise } from '../../lib/money.js'
+import { validateImageMeta } from './productImage.js'
 
 export const UNITS = ['Bag', 'Kg', 'Ton', 'Pc', 'Litre', 'Metre']
 export const PAGE_SIZE = 8
@@ -53,11 +54,15 @@ export function saveProduct(data, input) {
   else if (!category.active && existing?.categoryId !== category.id) errors.categoryId = 'This category is inactive.'
   if (!unit) errors.unit = 'Enter a unit.'
   if (!/^\d+(\.\d{1,2})?$/.test(rate) || Number(rate) <= 0) errors.rate = 'Enter a rate above 0, with up to 2 decimals.'
+  const imageError = 'image' in input ? validateImageMeta(input.image) : null
+  if (imageError) errors.image = imageError
   if (Object.keys(errors).length) return { errors }
 
   const fields = {
     name, unit, categoryId: category.id, ratePaise: toPaise(rate),
     description: clean(input.description), active: input.active !== false,
+    // Leave the image alone unless the caller says what it should be.
+    image: 'image' in input ? input.image ?? null : existing?.image ?? null,
   }
   const products = existing
     ? replace(data.products, existing.id, fields)
