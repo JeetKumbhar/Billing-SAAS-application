@@ -12,11 +12,13 @@ import Reports from '../pages/Reports.jsx'
 import Settings from '../pages/Settings.jsx'
 import NewBill from '../pages/NewBill.jsx'
 import NotFound from '../pages/NotFound.jsx'
+import { adminRoutes } from '../admin/AdminRoutes.jsx'
 
 export default function App() {
   return (
     <ToastProvider>
       <Routes>
+        {adminRoutes}
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="products" element={<Products />} />
