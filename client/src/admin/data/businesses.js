@@ -16,9 +16,9 @@ export function addMonths(iso, months) {
 
 const nextNumber = (rows, prefix) =>
   rows.reduce((max, row) => Math.max(max, Number(row.id.replace(`${prefix}-`, '')) || 0), 0) + 1
-const makeId = (rows, prefix, base = 1000) => `${prefix}-${String(Math.max(nextNumber(rows, prefix), base + 1)).padStart(4, '0')}`
+export const makeId = (rows, prefix, base = 1000) => `${prefix}-${String(Math.max(nextNumber(rows, prefix), base + 1)).padStart(4, '0')}`
 
-function withActivity(data, now, entries) {
+export function withActivity(data, now, entries) {
   let n = nextNumber(data.activity, 'ACT')
   const added = entries.map((entry) => ({ id: `ACT-${String(n++).padStart(4, '0')}`, at: now.toISOString(), actor: 'SaaS Admin', ...entry }))
   return { ...data, activity: [...data.activity, ...added] }

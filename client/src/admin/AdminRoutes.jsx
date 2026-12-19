@@ -1,4 +1,5 @@
 import { Navigate, Route } from 'react-router'
+import AdminOwners from './AdminOwners.jsx'
 import AdminLayout from './AdminLayout.jsx'
 import AdminBusinesses from './AdminBusinesses.jsx'
 import AdminBusinessDetails from './AdminBusinessDetails.jsx'
@@ -17,7 +18,7 @@ export const adminRoutes = [
     <Route path="dashboard" element={<AdminDashboard />} />
     <Route path="businesses" element={<AdminBusinesses />} />
     <Route path="businesses/:id" element={<AdminBusinessDetails />} />
-    <Route path="owners" element={page('Owners', 'Manage business owners', '12.5')} />
+    <Route path="owners" element={<AdminOwners />} />
     <Route path="subscriptions" element={page('Subscriptions', 'Plans and subscriptions', '12.6')} />
     <Route path="activity" element={page('Activity', 'Admin activity history', '12.7')} />
     <Route path="settings" element={page('Settings', 'Platform options', '12.8')} />
