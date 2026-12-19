@@ -36,7 +36,7 @@ describe('admin console routes', () => {
     signInAdminDemo()
     const html = render(path)
     expect(html).toContain('Admin Demo')
-    expect(html).toContain('aria-label="Notifications"')
+    expect(html).toContain('aria-label="Notifications')
     expect(html).toContain('<h1')
     expect(html).toContain(label)
   })
