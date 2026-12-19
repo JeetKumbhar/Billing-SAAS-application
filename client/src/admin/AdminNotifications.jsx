@@ -45,6 +45,7 @@ export default function AdminNotifications() {
               ))}
             </ul>
           ) : <p className="mt-1 px-1 text-sm text-slate-500">No alerts right now.</p>}
+          <Link to="/admin/activity" onClick={() => setOpen(false)} className="mt-2 block border-t border-slate-100 px-1 pt-2 text-sm font-semibold text-brand-600">View all activity</Link>
         </div>
       )}
     </div>

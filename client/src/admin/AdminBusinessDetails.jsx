@@ -127,7 +127,7 @@ export default function AdminBusinessDetails() {
           <p className="mt-3 text-xs text-slate-500">High-level counts only. Customer names, invoices and payment details are not shown to the SaaS admin.</p>
         </Card>
       </div>
-      <Card title="Activity for this business" className="mt-4">
+      <Card title="Activity for this business" className="mt-4" actions={<Link to={`/admin/activity?business=${business.id}`} className="text-sm font-semibold text-brand-600">View in Activity</Link>}>
         {activity.length ? (
           <ul className="divide-y divide-slate-100">
             {activity.map((a) => (
