@@ -17,6 +17,14 @@ function read(storage) {
   }
 }
 
+// Demo data saved before product images existed has no `image` field at all. Give those products their
+// bundled demo image. A product that was deliberately set to no image holds null, so it is left alone.
+export function addMissingSeedImages(data, today) {
+  if (data.products.every((p) => p.image !== undefined)) return data
+  const seeded = new Map(createSeed(today).products.map((p) => [p.id, p.image]))
+  return { ...data, products: data.products.map((p) => (p.image === undefined ? { ...p, image: seeded.get(p.id) ?? null } : p)) }
+}
+
 // onReset runs after Reset Demo Data, so files the user uploaded in this browser are cleared with the data.
 export function createDemoStore(storage, now = () => new Date(), onReset = () => {}) {
   const listeners = new Set()
@@ -30,7 +38,13 @@ export function createDemoStore(storage, now = () => new Date(), onReset = () =>
   }
 
   let data = read(storage)
-  if (!data) {
+  if (data) {
+    const upgraded = addMissingSeedImages(data, now())
+    if (upgraded !== data) {
+      data = upgraded
+      write(data)
+    }
+  } else {
     data = createSeed(now())
     write(data)
   }

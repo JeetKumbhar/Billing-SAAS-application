@@ -131,3 +131,21 @@ describe('reset', () => {
     expect(cleared).toBe(1)
   })
 })
+
+describe('upgrading older saved demo data', () => {
+  it('adds bundled images to products saved before images existed, and keeps deliberate choices', async () => {
+    const { createDemoStore, STORAGE_KEY } = await import('../../data/store.js')
+    const old = createSeed(new Date(2026, 11, 17))
+    const products = old.products.map(({ image, ...rest }) => rest) // as saved by an older version
+    products[1] = { ...products[1], image: null } // owner removed this one
+    products[2] = { ...products[2], image: { key: 'img-mine', name: 'mine.png', type: 'image/png', size: 100 } }
+    const m = new Map([[STORAGE_KEY, JSON.stringify({ version: 1, data: { ...old, products } })]])
+    const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }
+    const data = createDemoStore(storage, () => new Date(2026, 11, 17)).getData()
+    expect(data.products[0].image.src).toBe('/demo-products/ultratech-cement.webp')
+    expect(data.products[1].image).toBe(null)
+    expect(data.products[2].image.key).toBe('img-mine')
+    expect(data.products.length).toBe(24)
+    expect(JSON.parse(m.get(STORAGE_KEY)).data.products[0].image.src).toBe('/demo-products/ultratech-cement.webp')
+  })
+})
