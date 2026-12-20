@@ -12,11 +12,13 @@ const SIZES = {
 export default function ProductImage({ product, size = 'thumb' }) {
   const { url, status } = useImageSource(product.image)
   const [failed, setFailed] = useState(null) // the url that failed to load
+  const [done, setDone] = useState(null) // the url that finished loading
   const broken = failed === url
   const showImage = url && !broken
+  const waiting = status === 'loading' || (showImage && done !== url)
 
   return (
-    <span className={`relative grid shrink-0 place-items-center overflow-hidden border border-slate-200 bg-slate-100 text-slate-400 ${SIZES[size]} ${status === 'loading' ? 'animate-pulse' : ''}`}>
+    <span className={`relative grid shrink-0 place-items-center overflow-hidden border border-slate-200 bg-slate-100 text-slate-400 ${SIZES[size]} ${waiting ? 'motion-safe:animate-pulse' : ''}`}>
       {showImage ? (
         <img
           src={url}
@@ -24,7 +26,8 @@ export default function ProductImage({ product, size = 'thumb' }) {
           loading="lazy"
           decoding="async"
           draggable={false}
-          className="size-full object-cover"
+          className={`size-full object-cover transition-opacity motion-reduce:transition-none ${done === url ? 'opacity-100' : 'opacity-0'}`}
+          onLoad={() => setDone(url)}
           onError={() => setFailed(url)}
         />
       ) : (
