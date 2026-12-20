@@ -41,6 +41,7 @@ export function createSeed(today = new Date()) {
   const products = PRODUCTS.map(([name, category, unit, rate], i) => ({
     id: id('prd', i + 1), name, categoryId: id('cat', category), unit,
     ratePaise: toPaise(rate), description: '', active: true,
+    image: { src: `/demo-products/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.webp`, name: `${name} (demo image)` },
   }))
   const customers = CUSTOMERS.map(([name, address], i) => ({
     id: id('cus', i + 1), name, mobile: `+91 00000 0000${i + 1}`, address: `${address}, Sample City`,

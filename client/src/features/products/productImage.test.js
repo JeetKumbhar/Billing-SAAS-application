@@ -89,3 +89,45 @@ describe('image store', () => {
     expect(await store.get('b')).toBe(null)
   })
 })
+
+describe('seeded demo images', () => {
+  const seed = createSeed(new Date(2026, 11, 17))
+  const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+  it('gives every seeded product its own bundled image that exists on disk', async () => {
+    const { existsSync, statSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const srcs = seed.products.map((p) => p.image.src)
+    expect(seed.products.length).toBe(24)
+    expect(new Set(srcs).size).toBe(24)
+    for (const product of seed.products) {
+      expect(product.image.src).toBe(`/demo-products/${slug(product.name)}.webp`)
+      expect(validateImageMeta(product.image)).toBe(null)
+      const file = join(process.cwd(), 'public', product.image.src)
+      expect(existsSync(file)).toBe(true)
+      expect(statSync(file).size < 50 * 1024).toBe(true)
+    }
+  })
+
+  it('keeps bundled images valid through a normal product edit', () => {
+    const p = seed.products[0]
+    const edited = saveProduct(seed, { id: p.id, name: p.name, categoryId: p.categoryId, unit: p.unit, rate: '430', active: true }).data.products[0]
+    expect(edited.image).toEqual(p.image)
+  })
+})
+
+describe('reset', () => {
+  it('restores seeded images and clears stored uploads', async () => {
+    const { createDemoStore } = await import('../../data/store.js')
+    const m = new Map()
+    const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }
+    let cleared = 0
+    const store = createDemoStore(storage, () => new Date(2026, 11, 17), () => cleared++)
+    const first = store.getData().products[0]
+    store.update((d) => saveProduct(d, { id: first.id, name: first.name, categoryId: first.categoryId, unit: first.unit, rate: '430', active: true, image: null }).data)
+    expect(store.getData().products[0].image).toBe(null)
+    store.reset()
+    expect(store.getData().products[0].image.src).toBe('/demo-products/ultratech-cement.webp')
+    expect(cleared).toBe(1)
+  })
+})

@@ -1,5 +1,6 @@
 // Disposable browser-local demo store. This is not production storage.
 import { useSyncExternalStore } from 'react'
+import { imageStore } from '../features/products/imageStore.js'
 import { createSeed } from './seed.js'
 
 export const STORAGE_KEY = 'retail-billing-demo'
@@ -16,7 +17,8 @@ function read(storage) {
   }
 }
 
-export function createDemoStore(storage, now = () => new Date()) {
+// onReset runs after Reset Demo Data, so files the user uploaded in this browser are cleared with the data.
+export function createDemoStore(storage, now = () => new Date(), onReset = () => {}) {
   const listeners = new Set()
 
   const write = (data) => {
@@ -43,7 +45,10 @@ export function createDemoStore(storage, now = () => new Date()) {
     getData: () => data,
     // recipe receives the current data and must return a new object, not mutate it.
     update: (recipe) => set(recipe(data)),
-    reset: () => set(createSeed(now())),
+    reset: () => {
+      set(createSeed(now()))
+      onReset()
+    },
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -59,7 +64,7 @@ function browserStorage() {
   }
 }
 
-export const demoStore = createDemoStore(browserStorage())
+export const demoStore = createDemoStore(browserStorage(), undefined, () => imageStore.clear())
 
 export function useDemoData() {
   return useSyncExternalStore(demoStore.subscribe, demoStore.getData, demoStore.getData)
