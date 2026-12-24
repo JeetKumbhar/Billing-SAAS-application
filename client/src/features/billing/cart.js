@@ -17,10 +17,16 @@ export function addToCart(lines, product) {
     return lines.map((line) => (line.productId === product.id ? { ...line, qty: String((Number(line.qty) || 0) + 1) } : line))
   }
   const { id: productId, name, unit, ratePaise, hsn = '', gstRate = null } = product
-  return [...lines, { productId, name, unit, hsn, gstRate, defaultRatePaise: ratePaise, rate: rateText(ratePaise), qty: '1' }]
+  return [...lines, { productId, name, unit, hsn, gstRate, challanNo: '', vehicleNo: '', size: '', defaultRatePaise: ratePaise, rate: rateText(ratePaise), qty: '1' }]
 }
 
 // The rate is kept as typed text, in rupees.
+export const INVOICE_TYPES = ['GST', 'NON_GST']
+
+// Business details frozen on the bill, so later Settings changes never alter an issued invoice. The logo is not copied.
+const SELLER_FIELDS = ['name', 'proprietor', 'phone', 'address', 'invocation', 'invoiceTagline', 'pan', 'bankName', 'bankAccount', 'bankIfsc', 'paymentTerms', 'lateInterestClause', 'notes']
+export const sellerSnapshot = (business) => Object.fromEntries(SELLER_FIELDS.map((key) => [key, business[key] ?? '']))
+
 export const rateText = (paise) => String(paise / 100)
 
 export function rateError({ rate }) {
@@ -37,6 +43,11 @@ export const isOverridden = (line) => {
   return applied !== null && applied !== line.defaultRatePaise
 }
 
+// Optional per-line details for the printed invoice: delivery challan number, vehicle number and size.
+export const LINE_DETAIL_MAX = 30
+export const setLineField = (lines, productId, key, value) => lines.map((line) => (line.productId === productId ? { ...line, [key]: value } : line))
+export const lineDetailError = (line) => (['challanNo', 'vehicleNo', 'size'].some((key) => String(line[key] ?? '').trim().length > LINE_DETAIL_MAX) ? `Keep each detail under ${LINE_DETAIL_MAX} characters.` : null)
+
 export const setLineRate = (lines, productId, rate) => lines.map((line) => (line.productId === productId ? { ...line, rate } : line))
 export const resetLineRate = (lines, productId) => lines.map((line) => (line.productId === productId ? { ...line, rate: rateText(line.defaultRatePaise) } : line))
 
@@ -51,8 +62,10 @@ export function qtyError({ qty, unit }) {
 // With GST invoicing on, each item also snapshots its HSN/SAC and GST rate (a missing rate bills at 0%).
 export const cartItems = (lines, gstOn = false) => lines
   .filter((line) => !qtyError(line) && !rateError(line))
-  .map(({ productId, name, unit, defaultRatePaise, qty, hsn, gstRate, ...line }) => ({
+  .map(({ productId, name, unit, defaultRatePaise, qty, hsn, gstRate, challanNo, vehicleNo, size, ...line }) => ({
     productId, name, unit, qty: Number(qty), ratePaise: appliedRate(line), defaultRatePaise,
+    // Challan, vehicle and size are optional and only stored when filled in.
+    ...Object.fromEntries(Object.entries({ challanNo, vehicleNo, size }).map(([key, value]) => [key, String(value ?? '').trim()]).filter(([, value]) => value)),
     ...(gstOn ? { hsn: hsn ?? '', gstRate: gstRate ?? 0 } : {}),
   }))
 
@@ -72,13 +85,13 @@ export function nextBillNumber({ business, bills }) {
 
 // Saves the bill, its payment and any new customer together, or nothing at all.
 // requestId identifies one bill draft, so submitting the same draft twice cannot deduct stock twice.
-export function saveBill(data, { customer, lines, date, paid, method, requestId, placeOfSupply = '' }, today = new Date()) {
+export function saveBill(data, { customer, lines, date, paid, method, requestId, placeOfSupply = '', invoiceType, transportName = '', paymentDueDate = '' }, today = new Date()) {
   const errors = {}
   const sellable = new Set(sellableProducts(data).map((p) => p.id))
 
   if (!customer) errors.customer = 'Select or create a customer.'
   if (!lines.length) errors.lines = 'Add at least one product.'
-  else if (lines.some((line) => qtyError(line) || rateError(line))) errors.lines = 'Correct the highlighted quantities and rates.'
+  else if (lines.some((line) => qtyError(line) || rateError(line) || lineDetailError(line))) errors.lines = 'Correct the highlighted quantities, rates and details.'
   else if (lines.some((line) => !sellable.has(line.productId))) errors.lines = 'Remove products that are no longer active.'
   if (requestId && data.bills.some((b) => b.requestId === requestId)) errors.lines = 'This bill was already saved.'
   if (!errors.lines) {
@@ -90,7 +103,14 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId,
   }
   if (!date || date > toISODate(today)) errors.date = 'Choose today or an earlier date.'
 
-  const gstOn = gstEnabled(data)
+  // The invoice type is chosen on the bill. Callers that do not pass one fall back to the business default.
+  const type = invoiceType ?? (gstEnabled(data) ? 'GST' : 'NON_GST')
+  if (!INVOICE_TYPES.includes(type)) errors.invoiceType = 'Choose GST Invoice or Non-GST Invoice.'
+  const gstOn = type === 'GST'
+  const transport = String(transportName).trim().replace(/\s+/g, ' ')
+  if (transport.length > 60) errors.transportName = 'Keep the transport name under 60 characters.'
+  const dueDate = String(paymentDueDate ?? '').trim()
+  if (dueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || (date && dueDate < date))) errors.paymentDueDate = 'Choose a due date on or after the bill date.'
   if (gstOn && gstinError(data.business.gst.gstin)) errors.lines = errors.lines ?? 'Complete the GST profile in Settings first.'
   const total = cartTotal(lines, gstOn)
   const paidPaise = parsePaid(paid)
@@ -112,7 +132,9 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId,
   const number = nextBillNumber(data)
   const billCustomer = next.customers.find((c) => c.id === customerId)
   const bill = {
-    id: `bill-${number}`, number, date, customerId, items: cartItems(lines, gstOn),
+    id: `bill-${number}`, number, date, customerId, invoiceType: type, items: cartItems(lines, gstOn),
+    ...(transport ? { transportName: transport } : {}), ...(dueDate ? { paymentDueDate: dueDate } : {}),
+    seller: sellerSnapshot(data.business),
     ...(gstOn ? { gst: buildGstSnapshot(next, billCustomer, placeOfSupply) } : {}),
     ...(requestId ? { requestId } : {}),
   }

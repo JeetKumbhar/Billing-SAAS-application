@@ -11,9 +11,9 @@ import { useToast } from '../components/toastContext.js'
 import { demoStore, useDemoData } from '../data/store.js'
 import CartLines from '../features/billing/CartLines.jsx'
 import Catalogue from '../features/billing/Catalogue.jsx'
-import { addToCart, cartItems, cartTotal, parsePaid, resetLineRate, saveBill, setLineRate } from '../features/billing/cart.js'
+import { addToCart, cartItems, cartTotal, parsePaid, resetLineRate, saveBill, setLineField, setLineRate } from '../features/billing/cart.js'
 import { eventsForBill } from '../features/messages/invoiceDelivery.js'
-import { STATES, billTaxBreakup, gstEnabled, stateName, supplyType } from '../features/gst/gst.js'
+import { STATES, billTaxBreakup, gstinError, stateName, supplyType } from '../features/gst/gst.js'
 import { stockShortages } from '../features/inventory/inventory.js'
 import CustomerLookup from '../features/customers/CustomerLookup.jsx'
 import { paymentStatus } from '../lib/billing.js'
@@ -21,7 +21,8 @@ import { toISODate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
 
 const newRequestId = () => `req-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-const blank = () => ({ requestId: newRequestId(), placeOfSupply: '', customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
+// A business that defaults to GST invoices preselects that type. Otherwise the owner must choose one for each bill.
+const blank = (data) => ({ requestId: newRequestId(), invoiceType: data.business.gst?.enabled ? 'GST' : '', transportName: '', paymentDueDate: '', placeOfSupply: '', customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
 
 function Row({ label, value, strong }) {
   return (
@@ -34,14 +35,14 @@ function Row({ label, value, strong }) {
 
 export default function NewBill() {
   // Held only on this screen, so leaving it discards the cart and any new customer.
-  const [draft, setDraft] = useState(blank)
+  const [draft, setDraft] = useState(() => blank(demoStore.getData()))
   const [errors, setErrors] = useState({})
   const [saved, setSaved] = useState(null)
   const [open, setOpen] = useState(false)
   const [clearing, setClearing] = useState(false)
   const showToast = useToast()
   const data = useDemoData()
-  const gstOn = gstEnabled(data)
+  const gstOn = draft.invoiceType === 'GST'
   const shortages = stockShortages(data, cartItems(draft.lines))
   const savedCustomer = draft.customer?.draft ?? data.customers.find((c) => c.id === draft.customer?.id)
   const posCode = draft.placeOfSupply || savedCustomer?.stateCode || data.business.gst?.stateCode || ''
@@ -62,7 +63,7 @@ export default function NewBill() {
     setSaved(result.bill)
   }
 
-  const startNew = () => { setDraft(blank()); setErrors({}); setSaved(null); setOpen(false) }
+  const startNew = () => { setDraft(blank(demoStore.getData())); setErrors({}); setSaved(null); setOpen(false) }
 
   const queued = saved ? eventsForBill(data, saved.id)[0] : null
 
@@ -92,6 +93,13 @@ export default function NewBill() {
           </div>
           <Field label="Bill date" type="date" max={toISODate(new Date())} value={draft.date} error={errors.date} onChange={(e) => change({ date: e.target.value })} />
         </div>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-brand-600">Transport and payment due date (optional)</summary>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <Field label="Transport name" value={draft.transportName} error={errors.transportName} onChange={(e) => change({ transportName: e.target.value })} />
+            <Field label="Payment due date" type="date" min={draft.date} value={draft.paymentDueDate} error={errors.paymentDueDate} onChange={(e) => change({ paymentDueDate: e.target.value })} />
+          </div>
+        </details>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem] lg:items-start">
@@ -106,6 +114,20 @@ export default function NewBill() {
           </button>
           <div className={`${open ? 'block' : 'hidden'} max-h-[65vh] overflow-y-auto pt-3 lg:block lg:max-h-none lg:pt-0`}>
             <h2 className="mb-1 hidden font-semibold lg:block">Current bill</h2>
+            <fieldset className="mb-2">
+              <legend className="mb-1 text-sm font-medium">Invoice type <span className="text-red-600" aria-hidden>*</span></legend>
+              <div role="radiogroup" aria-label="Invoice type" className="grid grid-cols-2 gap-2">
+                {[['GST', 'GST Invoice'], ['NON_GST', 'Non-GST Invoice']].map(([value, label]) => (
+                  <button key={value} type="button" role="radio" aria-checked={draft.invoiceType === value} onClick={() => change({ invoiceType: value })}
+                    className={`rounded-lg border px-2 py-2 text-sm font-semibold ${draft.invoiceType === value ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {errors.invoiceType && <p role="alert" className="mt-1 text-xs text-red-600">{errors.invoiceType}</p>}
+              {gstOn && gstinError(data.business.gst?.gstin) && <p className="mt-1 text-xs text-amber-700">Add a valid GSTIN in Settings before generating a GST invoice.</p>}
+              {draft.invoiceType === 'NON_GST' && <p className="mt-1 text-xs text-slate-600">No GST is added. The invoice is headed INVOICE, not TAX INVOICE.</p>}
+            </fieldset>
             {gstOn && (
               <div className="mb-2 rounded-lg bg-slate-50 p-2 text-xs">
                 <Field as="select" label="Place of supply" value={draft.placeOfSupply} onChange={(e) => change({ placeOfSupply: e.target.value })}>
@@ -122,6 +144,7 @@ export default function NewBill() {
               onQty={(id, qty) => setLines((lines) => lines.map((l) => (l.productId === id ? { ...l, qty } : l)))}
               onRate={(id, rate) => setLines((lines) => setLineRate(lines, id, rate))}
               onResetRate={(id) => setLines((lines) => resetLineRate(lines, id))}
+              onField={(id, key, value) => setLines((lines) => setLineField(lines, id, key, value))}
               onRemove={(id) => setLines((lines) => lines.filter((l) => l.productId !== id))}
             />
             <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">

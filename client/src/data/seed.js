@@ -104,6 +104,11 @@ export function createSeed(today = new Date()) {
       name: 'Sarthak Traders', tagline: 'Retail Billing System',
       address: 'Shop No. 12, Main Market, Sample City', phone: '+91 00000 00000',
       autoInvoiceDemo: false,
+      // Invoice header and footer details. Fictional demo values only: the bank details are masked.
+      proprietor: 'Rohit Sharma (Demo)', invocation: '॥ श्री गणेशाय नमः ॥', invoiceTagline: 'BUILDING MATERIAL SUPPLIERS',
+      pan: 'ABCDE1234F', bankName: 'Demo Bank (Sample Branch)', bankAccount: 'XXXXXXXX1234', bankIfsc: 'DEMO0001234',
+      paymentTerms: 'Payment is due within 15 days of the bill date.',
+      lateInterestClause: '15% interest will be charged if payment is not made within 15 days from the date of this bill.',
       logo: null, invoicePrefix: 'ST', notes: 'Thank you for your business!',
       // Fictional test GSTIN. GST invoicing starts switched off so existing bills stay non-GST.
       gst: { enabled: false, gstin: '27ABCDE1234F1Z5', legalName: 'Sarthak Traders (Demo)', address: 'Shop No. 12, Main Market, Sample City', stateCode: '27' },

@@ -63,6 +63,20 @@ export default function Settings() {
             </div>
           </div>
         </Card>
+        <Card title="Invoice header, bank and terms" className="mb-4">
+          <p className="mb-3 text-sm text-slate-600">Printed on every invoice. Demo only: use fictional or masked values, never real bank details.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Proprietor name" {...bind('proprietor')} />
+            <Field label="Invoice tagline" placeholder="e.g. BUILDING MATERIAL SUPPLIERS" {...bind('invoiceTagline')} />
+            <Field label="Invoice greeting line (optional)" {...bind('invocation')} />
+            <Field label="PAN" error={errors.pan} {...bind('pan')} />
+            <Field label="Bank name" {...bind('bankName')} />
+            <Field label="Account number (masked in demo)" error={errors.bankAccount} {...bind('bankAccount')} />
+            <Field label="IFSC code" error={errors.bankIfsc} {...bind('bankIfsc')} />
+            <Field as="textarea" label="Payment terms" rows={2} className="sm:col-span-2" {...bind('paymentTerms')} />
+            <Field as="textarea" label="Late-payment interest clause" rows={2} className="sm:col-span-2" hint="Leave blank to leave it off the invoice." {...bind('lateInterestClause')} />
+          </div>
+        </Card>
         <Card title="Invoice preferences" className="mb-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Invoice prefix" required error={errors.invoicePrefix} hint="Used for new bills only. Existing invoice numbers do not change." {...bind('invoicePrefix')} />
@@ -80,9 +94,9 @@ export default function Settings() {
           <p className="mb-3 text-sm text-slate-600">Demo calculations with fictional values only. Not validated with GSTN, and not an e-invoice or e-way bill. Prices are treated as tax-exclusive and GST is added on top.</p>
           <label className="mb-3 flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" checked={Boolean(form.gst?.enabled)} onChange={(e) => setForm({ ...form, gst: { ...form.gst, enabled: e.target.checked } })} />
-            Use GST invoices for new bills
+            Preselect GST invoice on new bills
           </label>
-          <p className="mb-3 text-xs text-slate-500">{form.gst?.enabled ? 'New bills will be GST tax invoices.' : 'New bills will be regular (non-GST) invoices. Existing bills do not change either way.'}</p>
+          <p className="mb-3 text-xs text-slate-500">{form.gst?.enabled ? 'GST Invoice is preselected on Create New Bill.' : 'You choose GST Invoice or Non-GST Invoice on each bill.'} Either type can be chosen on any bill, and existing bills never change.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="GSTIN (fictional test value)" error={gstErrors.gstin} hint="Format check only." {...gstBind('gstin')} />
             <Field label="Registered business name" error={gstErrors.legalName} {...gstBind('legalName')} />

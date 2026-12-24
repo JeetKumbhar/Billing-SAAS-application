@@ -1,201 +1,148 @@
-import { billTaxBreakup, lineTax, lineTotal } from '../../lib/billing.js'
+import { billTaxBreakup, lineTotal } from '../../lib/billing.js'
 import { formatDate } from '../../lib/dates.js'
 import { formatINR } from '../../lib/money.js'
+import { amountInWords } from '../../lib/words.js'
+import { sellerSnapshot } from '../billing/cart.js'
 
-// Standalone A4 document. bill comes from selectBills(); items are the saved snapshots.
-// GST tax invoice (demo). Business and customer tax details come from the snapshot saved on the bill.
-function GstInvoice({ business, bill }) {
-  const { gst } = bill
-  const tax = billTaxBreakup(bill.items, gst.supply)
-  const intra = gst.supply === 'intra'
-  const money = (value) => formatINR(value)
-  const totals = [
-    ['Taxable value', tax.taxable],
-    ...(intra ? [['CGST', tax.cgst], ['SGST', tax.sgst]] : [['IGST', tax.igst]]),
-    ['Grand Total', bill.totalPaise, true],
-    ['Amount Paid', bill.paidPaise],
-    ['Balance Due', bill.duePaise, true],
-  ]
+// Printed A4 invoice in the style of a traditional supplier's bill: black and white, ruled boxes, the product
+// table across the page and the tax totals at the bottom. One component serves GST and Non-GST invoices, and
+// every business detail comes from the bill's saved seller snapshot (or the current business for older bills),
+// so it works for any tenant. Items, rates and totals are the figures saved on the bill, never recalculated
+// from current product settings. Payment status is left off on purpose, so the document does not change when
+// later payments are recorded.
+const BOX = 'border border-black'
+const COLUMNS = [
+  ['Challan No.', 'w-[11%]'], ['Vehicle No.', 'w-[11%]'], ['HSN/SAC Code', 'w-[11%]'], ['Material Type', 'w-[26%]'],
+  ['Size', 'w-[8%]'], ['Qty', 'w-[9%]'], ['Rate', 'w-[10%]'], ['Total', 'w-[14%]'],
+]
+
+function DetailLine({ label, value }) {
   return (
-    <article className="invoice mx-auto max-w-[210mm] rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-900 shadow-sm sm:p-10">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-navy-900 pb-4">
-        <div className="flex items-start gap-3">
-          {business.logo && <img src={business.logo} alt="" className="size-16 object-contain" />}
-          <div>
-            <h2 className="text-2xl font-bold text-navy-900">{gst.businessLegalName || business.name}</h2>
-            <p>{gst.businessAddress}</p>
-            <p>{business.phone}</p>
-            <p>GSTIN: <strong>{gst.businessGstin}</strong></p>
-          </div>
-        </div>
-        <div className="text-right">
-          <p className="text-lg font-bold">TAX INVOICE</p>
-          <p>No: <strong>{bill.number}</strong></p>
-          <p>Date: {formatDate(bill.date)}</p>
-          <p>Place of supply: {gst.placeOfSupplyState} ({gst.placeOfSupplyCode})</p>
-        </div>
-      </header>
+    <p className="flex min-h-7 items-end gap-2 break-words">
+      <span className="shrink-0 font-bold">{label}</span>
+      <span className="min-w-0 flex-1 border-b border-dotted border-black pb-0.5">{value || '\u00a0'}</span>
+    </p>
+  )
+}
 
-      <section className="py-4">
-        <h3 className="text-xs font-semibold uppercase text-slate-500">Billed to</h3>
-        <p className="font-semibold">{bill.customer?.name}</p>
-        <p>{bill.customer?.mobile}</p>
-        {gst.customerBillingAddress && <p>{gst.customerBillingAddress}</p>}
-        {gst.customerGstin ? <p>GSTIN: <strong>{gst.customerGstin}</strong></p> : <p className="text-slate-500">Customer GSTIN: not provided</p>}
-      </section>
-
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-160 border-collapse">
-          <thead>
-            <tr className="border-y border-slate-400 text-left">
-              <th className="w-8 py-2 pr-2">#</th>
-              <th className="py-2 pr-2">Item</th>
-              <th className="py-2 pr-2">HSN/SAC</th>
-              <th className="py-2 pr-2 text-right">Qty</th>
-              <th className="py-2 pr-2">Unit</th>
-              <th className="py-2 pr-2 text-right">Rate</th>
-              <th className="py-2 pr-2 text-right">Taxable value</th>
-              <th className="py-2 pr-2 text-right">GST %</th>
-              <th className="py-2 text-right">Tax</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bill.items.map((item, index) => (
-              <tr key={index} className="break-inside-avoid border-b border-slate-200 align-top">
-                <td className="py-2 pr-2">{index + 1}</td>
-                <td className="py-2 pr-2 wrap-break-word">{item.name}</td>
-                <td className="py-2 pr-2">{item.hsn || '—'}</td>
-                <td className="py-2 pr-2 text-right">{item.qty}</td>
-                <td className="py-2 pr-2">{item.unit}</td>
-                <td className="py-2 pr-2 text-right whitespace-nowrap">{money(item.ratePaise)}</td>
-                <td className="py-2 pr-2 text-right whitespace-nowrap">{money(lineTotal(item))}</td>
-                <td className="py-2 pr-2 text-right">{item.gstRate ?? 0}%</td>
-                <td className="py-2 text-right whitespace-nowrap">{money(lineTax(item))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4 break-inside-avoid">
-        <h3 className="mb-1 text-xs font-semibold uppercase text-slate-500">Tax summary</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[24rem] border-collapse text-xs">
-            <thead>
-              <tr className="border-y border-slate-300 text-left">
-                <th className="py-1 pr-2">GST %</th>
-                <th className="py-1 pr-2 text-right">Taxable value</th>
-                {intra ? <><th className="py-1 pr-2 text-right">CGST</th><th className="py-1 text-right">SGST</th></> : <th className="py-1 text-right">IGST</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {tax.byRate.map((row) => (
-                <tr key={row.rate} className="border-b border-slate-100">
-                  <td className="py-1 pr-2">{row.rate}%</td>
-                  <td className="py-1 pr-2 text-right">{money(row.taxable)}</td>
-                  {intra ? <><td className="py-1 pr-2 text-right">{money(row.cgst)}</td><td className="py-1 text-right">{money(row.sgst)}</td></> : <td className="py-1 text-right">{money(row.igst)}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <dl className="ml-auto mt-3 w-64 space-y-1">
-          {totals.map(([label, value, strong]) => (
-            <div key={label} className={`flex justify-between ${strong ? 'border-t border-slate-400 pt-1 text-base font-bold' : ''}`}>
-              <dt>{label}</dt>
-              <dd>{money(value)}</dd>
-            </div>
-          ))}
-          <div className="flex justify-between pt-1">
-            <dt>Payment Status</dt>
-            <dd className="font-bold">{bill.status}</dd>
-          </div>
-        </dl>
-        {business.notes && <p className="mt-8 border-t border-slate-200 pt-3 text-center">{business.notes}</p>}
-        <p className="mt-2 text-center text-xs text-slate-500">Demo GST invoice with fictional data. GST values are demo calculations: not validated with GSTN, and not an e-invoice or e-way bill.</p>
-      </div>
-    </article>
+function TotalRow({ label, value, strong }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 border-b border-black px-3 py-2 last:border-b-0 ${strong ? 'text-base font-bold' : ''}`}>
+      <span>{label}</span>
+      <span className="whitespace-nowrap">{value}</span>
+    </div>
   )
 }
 
 export default function Invoice({ business, bill }) {
-  if (bill.gst) return <GstInvoice business={business} bill={bill} />
-  return <PlainInvoice business={business} bill={bill} />
-}
+  const type = bill.invoiceType ?? (bill.gst ? 'GST' : 'NON_GST')
+  const gstInvoice = type === 'GST' && Boolean(bill.gst)
+  const seller = bill.seller ?? sellerSnapshot(business)
+  const gst = bill.gst
+  const tax = billTaxBreakup(bill.items, gst?.supply)
+  const intra = gst?.supply === 'intra'
+  const customerAddress = gstInvoice ? gst.customerBillingAddress : bill.customer?.billingAddress || bill.customer?.address
+  const heading = gstInvoice ? 'Tax Invoice' : 'Invoice'
+  const gstin = gstInvoice ? gst.businessGstin : ''
 
-function PlainInvoice({ business, bill }) {
-  const totals = [
-    ['Subtotal', bill.totalPaise],
-    ['Grand Total', bill.totalPaise, true],
-    ['Amount Paid', bill.paidPaise],
-    ['Balance Due', bill.duePaise, true],
-  ]
   return (
-    <article className="invoice mx-auto max-w-[210mm] rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-900 shadow-sm sm:p-10">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-navy-900 pb-4">
-        <div className="flex items-start gap-3">
-          {business.logo && <img src={business.logo} alt="" className="size-16 object-contain" />}
-          <div>
-            <h2 className="text-2xl font-bold text-navy-900">{business.name}</h2>
-            <p>{business.address}</p>
-            <p>{business.phone}</p>
-          </div>
-        </div>
-        <div className="text-right">
-          <p className="text-lg font-bold">INVOICE</p>
-          <p>No: <strong>{bill.number}</strong></p>
-          <p>Date: {formatDate(bill.date)}</p>
-        </div>
-      </header>
-
-      <section className="py-4">
-        <h3 className="text-xs font-semibold uppercase text-slate-500">Billed to</h3>
-        <p className="font-semibold">{bill.customer?.name}</p>
-        <p>{bill.customer?.mobile}</p>
-        {bill.customer?.address && <p>{bill.customer.address}</p>}
-      </section>
-
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="border-y border-slate-400 text-left">
-            <th className="w-8 py-2 pr-2">#</th>
-            <th className="py-2 pr-2">Item</th>
-            <th className="py-2 pr-2 text-right">Qty</th>
-            <th className="py-2 pr-2">Unit</th>
-            <th className="py-2 pr-2 text-right">Rate</th>
-            <th className="py-2 text-right">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bill.items.map((item, index) => (
-            <tr key={index} className="break-inside-avoid border-b border-slate-200 align-top">
-              <td className="py-2 pr-2">{index + 1}</td>
-              <td className="py-2 pr-2 wrap-break-word">{item.name}</td>
-              <td className="py-2 pr-2 text-right">{item.qty}</td>
-              <td className="py-2 pr-2">{item.unit}</td>
-              <td className="py-2 pr-2 text-right whitespace-nowrap">{formatINR(item.ratePaise)}</td>
-              <td className="py-2 text-right whitespace-nowrap">{formatINR(lineTotal(item))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div className="mt-4 break-inside-avoid">
-        <dl className="ml-auto w-64 space-y-1">
-          {totals.map(([label, value, strong]) => (
-            <div key={label} className={`flex justify-between ${strong ? 'border-t border-slate-400 pt-1 text-base font-bold' : ''}`}>
-              <dt>{label}</dt>
-              <dd>{formatINR(value)}</dd>
+    <div className="overflow-x-auto">
+      <article className="invoice mx-auto min-w-[44rem] max-w-[210mm] border-2 border-black bg-white text-sm leading-snug text-black [box-decoration-break:clone]" aria-label={heading}>
+        <header className="border-b-2 border-black">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-3 pt-2 font-bold">
+            <p>{seller.proprietor && `Pro. ${seller.proprietor}`}</p>
+            <div className="text-center">
+              {seller.invocation && <p>{seller.invocation}</p>}
+              <p className="underline">{heading}</p>
             </div>
-          ))}
-          <div className="flex justify-between pt-1">
-            <dt>Payment Status</dt>
-            <dd className="font-bold">{bill.status}</dd>
+            <p className="text-right">{seller.phone && `MOB: ${seller.phone}`}</p>
           </div>
-        </dl>
-        {business.notes && <p className="mt-8 border-t border-slate-200 pt-3 text-center">{business.notes}</p>}
-        <p className="mt-2 text-center text-xs text-slate-500">Demo invoice with fictional data.</p>
-      </div>
-    </article>
+          <div className="flex items-center justify-center gap-4 px-3 py-2">
+            {business.logo ? <img src={business.logo} alt="" className="size-20 shrink-0 object-contain" /> : <div aria-hidden className="size-20 shrink-0 border border-dashed border-black" />}
+            <div className="min-w-0 text-center">
+              <h2 className="break-words text-4xl font-black uppercase tracking-wide">{seller.name}</h2>
+              {seller.invoiceTagline && <p className="text-lg font-bold uppercase">{seller.invoiceTagline}</p>}
+            </div>
+          </div>
+          <p className="bg-black px-3 py-1.5 text-center text-base font-bold text-white print:bg-black">{seller.address}</p>
+        </header>
+
+        <section className="grid grid-cols-[1.6fr_1fr] border-b-2 border-black">
+          <div className="space-y-1 border-r-2 border-black p-3">
+            <DetailLine label="Name :-" value={bill.customer?.name} />
+            <DetailLine label="Add :-" value={customerAddress} />
+            {gstInvoice && <DetailLine label="Party GST No. :-" value={gst.customerGstin} />}
+          </div>
+          <div className="space-y-1 p-3">
+            <DetailLine label={`${heading} No.:`} value={bill.number} />
+            <DetailLine label="Date:-" value={formatDate(bill.date)} />
+            <DetailLine label="Transport Name-" value={bill.transportName} />
+            <DetailLine label="Payment Due Date" value={bill.paymentDueDate && formatDate(bill.paymentDueDate)} />
+            {gstInvoice && <DetailLine label="Place of Supply" value={`${gst.placeOfSupplyState} (${gst.placeOfSupplyCode})`} />}
+          </div>
+        </section>
+
+        <table className="w-full table-fixed border-collapse">
+          <thead className="table-header-group">
+            <tr className="border-b-2 border-black text-center">
+              {COLUMNS.map(([label, width]) => <th key={label} scope="col" className={`${width} ${BOX} px-1 py-2 font-bold`}>{label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {bill.items.map((item, index) => (
+              <tr key={index} className="break-inside-avoid align-top">
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.challanNo}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.vehicleNo}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{gstInvoice ? item.hsn : ''}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.name}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.size}</td>
+                <td className={`${BOX} px-1.5 py-2 text-right`}>{item.qty} {item.unit}</td>
+                <td className={`${BOX} whitespace-nowrap px-1.5 py-2 text-right`}>{formatINR(item.ratePaise)}</td>
+                <td className={`${BOX} whitespace-nowrap px-1.5 py-2 text-right`}>{formatINR(lineTotal(item))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <section className="grid grid-cols-[1.15fr_1fr] break-inside-avoid border-t-2 border-black">
+          <div className="border-r border-black">
+            {gstin && <p className="border-b border-black px-3 py-2">GST NO. <strong>{gstin}</strong></p>}
+            {seller.pan && <p className="border-b border-black px-3 py-2">PAN NO. <strong>{seller.pan}</strong></p>}
+            {gstInvoice && <p className="border-b border-black px-3 py-2">Reverse Charge: <strong>No</strong></p>}
+            <p className="px-3 py-2">Total Amount (words):- <strong>{amountInWords(bill.totalPaise)}</strong></p>
+          </div>
+          <div>
+            <TotalRow label="Basic Total Rs" value={formatINR(tax.taxable)} />
+            {gstInvoice && tax.byRate.map((row) => (intra ? (
+              <div key={row.rate}>
+                <TotalRow label={`Add CGST @ ${row.rate / 2}%`} value={formatINR(row.cgst)} />
+                <TotalRow label={`Add SGST @ ${row.rate / 2}%`} value={formatINR(row.sgst)} />
+              </div>
+            ) : <TotalRow key={row.rate} label={`Add IGST @ ${row.rate}%`} value={formatINR(row.igst)} />))}
+            <TotalRow label="Grand Total Rs." value={formatINR(bill.totalPaise)} strong />
+          </div>
+        </section>
+
+        <footer className="grid grid-cols-[1.6fr_1fr] break-inside-avoid border-t-2 border-black">
+          <div className="space-y-0.5 border-r-2 border-black p-3 text-xs">
+            <p className="text-sm font-bold">BANK DETAILS</p>
+            {seller.bankName && <p><strong>Bank Name :-</strong> {seller.bankName}</p>}
+            {seller.bankAccount && <p><strong>Account Number :-</strong> {seller.bankAccount}</p>}
+            {seller.bankIfsc && <p><strong>Ifsc Code :-</strong> {seller.bankIfsc}</p>}
+            {(seller.paymentTerms || seller.lateInterestClause) && (
+              <p className="pt-1"><strong>Note :-</strong> {[seller.paymentTerms, seller.lateInterestClause].filter(Boolean).join(' ')}</p>
+            )}
+            {seller.notes && <p className="pt-1">{seller.notes}</p>}
+          </div>
+          <div className="flex min-h-32 flex-col justify-between p-3">
+            <p className="text-base">For <strong className="uppercase">{seller.name}</strong></p>
+            <p className="text-right font-bold">PROPRIETOR</p>
+          </div>
+        </footer>
+        <p className="border-t border-black px-3 py-1 text-center text-[10px]">
+          Demo invoice with fictional data.{gstInvoice ? ' GST values are demo calculations: not validated with GSTN, and not an e-invoice or e-way bill.' : ' No GST is charged on this invoice.'}
+        </p>
+      </article>
+    </div>
   )
 }

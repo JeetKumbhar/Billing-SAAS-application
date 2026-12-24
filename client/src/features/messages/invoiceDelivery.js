@@ -5,7 +5,7 @@ import { normalizeMobile } from '../customers/customers.js'
 
 export const INVOICE_QUEUED = 'Demo queued'
 
-export const invoiceDocumentName = (billNumber) => `Invoice-${billNumber}.pdf`
+export const invoiceDocumentName = (billNumber, invoiceType) => `${invoiceType === 'GST' ? 'Tax-Invoice' : 'Invoice'}-${billNumber}.pdf`
 
 export const autoInvoiceEnabled = (data) => Boolean(data.business.autoInvoiceDemo)
 
@@ -22,7 +22,7 @@ export function queueInvoiceDocument(data, bill, now = new Date()) {
     const event = {
       id: `msg-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       type: 'Invoice document', customerId: customer.id, billId: bill.id, billNumber: bill.number, mobile,
-      documentName: invoiceDocumentName(bill.number), state: INVOICE_QUEUED, createdAt: now.toISOString(),
+      invoiceType: bill.invoiceType ?? 'NON_GST', documentName: invoiceDocumentName(bill.number, bill.invoiceType), state: INVOICE_QUEUED, createdAt: now.toISOString(),
     }
     return { ...data, messageEvents: [...events, event] }
   } catch {

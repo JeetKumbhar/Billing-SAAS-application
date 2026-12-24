@@ -60,6 +60,15 @@ export function addMissingMessageEvents(data) {
   return { ...data, messageEvents: data.messageEvents ?? [], business: { ...data.business, autoInvoiceDemo: data.business.autoInvoiceDemo ?? false } }
 }
 
+// Demo data saved before the offline-style invoice has no proprietor, PAN, bank or terms fields.
+const INVOICE_FIELDS = ['proprietor', 'invocation', 'invoiceTagline', 'pan', 'bankName', 'bankAccount', 'bankIfsc', 'paymentTerms', 'lateInterestClause']
+export function addMissingInvoiceFields(data, today = new Date()) {
+  if (INVOICE_FIELDS.every((key) => data.business[key] !== undefined)) return data
+  const seed = createSeed(today).business
+  const added = Object.fromEntries(INVOICE_FIELDS.filter((key) => data.business[key] === undefined).map((key) => [key, seed[key]]))
+  return { ...data, business: { ...data.business, ...added } }
+}
+
 // onReset runs after Reset Demo Data, so files the user uploaded in this browser are cleared with the data.
 export function createDemoStore(storage, now = () => new Date(), onReset = () => {}) {
   const listeners = new Set()
@@ -74,7 +83,7 @@ export function createDemoStore(storage, now = () => new Date(), onReset = () =>
 
   let data = read(storage)
   if (data) {
-    const upgraded = addMissingMessageEvents(addMissingGst(addMissingStock(addMissingSeedImages(data, now()), now()), now()))
+    const upgraded = addMissingInvoiceFields(addMissingMessageEvents(addMissingGst(addMissingStock(addMissingSeedImages(data, now()), now()), now())))
     if (upgraded !== data) {
       data = upgraded
       write(data)

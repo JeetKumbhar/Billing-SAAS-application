@@ -82,6 +82,6 @@ export function gstPreviewBill(data) {
     const product = data.products.find((p) => p.id === item.productId)
     return { ...item, hsn: product?.hsn ?? '', gstRate: product?.gstRate ?? 0 }
   })
-  const bill = { ...source, id: 'preview', number: `${data.business.invoicePrefix}-PREVIEW`, items, gst: buildGstSnapshot(data, customer) }
+  const bill = { ...source, id: 'preview', invoiceType: 'GST', number: `${data.business.invoicePrefix}-PREVIEW`, items, gst: buildGstSnapshot(data, customer) }
   return selectBills({ bills: [bill], payments: [], customers: data.customers })[0]
 }

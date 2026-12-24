@@ -23,14 +23,15 @@ export default function BillDetail() {
   const data = useDemoData()
   const bill = selectBills(data).find((b) => b.id === billId)
   const number = bill?.number
+  const gstBill = (bill?.invoiceType ?? (bill?.gst ? 'GST' : 'NON_GST')) === 'GST'
 
   // The browser uses the page title as the default PDF file name.
   useEffect(() => {
     if (!number) return
     const previous = document.title
-    document.title = `Invoice ${number}`
+    document.title = `${gstBill ? 'Tax Invoice' : 'Invoice'} ${number}`
     return () => { document.title = previous }
-  }, [number])
+  }, [number, gstBill])
 
   const back = <Link to="/bills" className="text-sm font-semibold text-brand-600">Back to Bills</Link>
   if (!bill) return <EmptyState title="Bill not found" action={back} />
@@ -47,6 +48,12 @@ export default function BillDetail() {
           <Button onClick={() => window.print()}><LuPrinter aria-hidden />Print / Save as PDF</Button>
         </span>
       </div>
+      <Card className="no-print mx-auto mb-4 max-w-[210mm]">
+        <p className="text-sm">
+          <strong>{gstBill ? 'GST Invoice' : 'Non-GST Invoice'}</strong> · Total {formatINR(bill.totalPaise)} · Paid {formatINR(bill.paidPaise)} · Balance due {formatINR(bill.duePaise)} · {bill.status}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">The printed invoice shows the saved bill only. Payments recorded later do not change it.</p>
+      </Card>
       <Invoice business={data.business} bill={bill} />
       {eventsForBill(data, bill.id).length > 0 && (
         <Card title="Invoice delivery (demo)" className="no-print mx-auto mt-4 max-w-[210mm]">
