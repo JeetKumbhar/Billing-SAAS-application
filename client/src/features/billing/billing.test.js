@@ -102,7 +102,9 @@ describe('bill-line rates', () => {
     const { data: next, bill } = saveBill(data, { ...input, lines: edited, paid: '0' }, TODAY)
     expect(bill.items[0]).toEqual({ productId: a.id, name: a.name, unit: a.unit, qty: 1, ratePaise: 40000, defaultRatePaise: a.ratePaise })
     expect(bill.items[1].ratePaise).toBe(b.ratePaise)
-    expect(next.products).toEqual(data.products)
+    // Selling rates and details are untouched; only on-hand stock moves because the bill sold items.
+    const noStock = (rows) => rows.map(({ stockQty, ...rest }) => rest)
+    expect(noStock(next.products)).toEqual(noStock(data.products))
     const saved = selectBills(next).find((x) => x.id === bill.id)
     expect(saved.totalPaise).toBe(40000 + b.ratePaise)
     expect(saved.duePaise).toBe(40000 + b.ratePaise)

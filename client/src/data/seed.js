@@ -2,6 +2,7 @@
 import { billTotal } from '../lib/billing.js'
 import { daysBefore } from '../lib/dates.js'
 import { toPaise } from '../lib/money.js'
+import { createSeedStock } from './seedStock.js'
 
 const CATEGORY_NAMES = ['Cement', 'Steel', 'Sand', 'Aggregate', 'Bricks', 'Other']
 
@@ -88,15 +89,19 @@ export function createSeed(today = new Date()) {
     }
   })
 
+  const users = [{ id: 'usr-1', name: 'Rohit Sharma', role: 'Owner' }]
+  const stock = createSeedStock(products, bills, users, today)
+
   return {
     business: {
       name: 'Sarthak Traders', tagline: 'Retail Billing System',
       address: 'Shop No. 12, Main Market, Sample City', phone: '+91 00000 00000',
       logo: null, invoicePrefix: 'ST', notes: 'Thank you for your business!',
     },
-    users: [{ id: 'usr-1', name: 'Rohit Sharma', role: 'Owner' }],
+    users,
     categories,
-    products,
+    products: stock.products,
+    stockMovements: stock.stockMovements,
     customers,
     bills,
     payments,

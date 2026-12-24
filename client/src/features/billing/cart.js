@@ -3,6 +3,7 @@ import { billTotal } from '../../lib/billing.js'
 import { toISODate } from '../../lib/dates.js'
 import { toPaise } from '../../lib/money.js'
 import { saveCustomer } from '../customers/customers.js'
+import { applySale, stockShortages } from '../inventory/inventory.js'
 import { sellableProducts } from './frequentlySold.js'
 
 const WHOLE_UNITS = ['Bag', 'Pc']
@@ -64,7 +65,8 @@ export function nextBillNumber({ business, bills }) {
 }
 
 // Saves the bill, its payment and any new customer together, or nothing at all.
-export function saveBill(data, { customer, lines, date, paid, method }, today = new Date()) {
+// requestId identifies one bill draft, so submitting the same draft twice cannot deduct stock twice.
+export function saveBill(data, { customer, lines, date, paid, method, requestId }, today = new Date()) {
   const errors = {}
   const sellable = new Set(sellableProducts(data).map((p) => p.id))
 
@@ -72,6 +74,14 @@ export function saveBill(data, { customer, lines, date, paid, method }, today = 
   if (!lines.length) errors.lines = 'Add at least one product.'
   else if (lines.some((line) => qtyError(line) || rateError(line))) errors.lines = 'Correct the highlighted quantities and rates.'
   else if (lines.some((line) => !sellable.has(line.productId))) errors.lines = 'Remove products that are no longer active.'
+  if (requestId && data.bills.some((b) => b.requestId === requestId)) errors.lines = 'This bill was already saved.'
+  if (!errors.lines) {
+    const short = stockShortages(data, cartItems(lines))
+    if (Object.keys(short).length) {
+      errors.stock = short
+      errors.lines = 'Reduce quantities to the available stock.'
+    }
+  }
   if (!date || date > toISODate(today)) errors.date = 'Choose today or an earlier date.'
 
   const total = cartTotal(lines)
@@ -92,9 +102,11 @@ export function saveBill(data, { customer, lines, date, paid, method }, today = 
   }
 
   const number = nextBillNumber(data)
-  const bill = { id: `bill-${number}`, number, date, customerId, items: cartItems(lines) }
+  const bill = { id: `bill-${number}`, number, date, customerId, items: cartItems(lines), ...(requestId ? { requestId } : {}) }
   const payments = paidPaise > 0
     ? [...next.payments, { id: `pay-${number}`, billId: bill.id, amountPaise: paidPaise, date, method, reference: '' }]
     : next.payments
-  return { data: { ...next, bills: [...next.bills, bill], payments }, bill }
+  // Bill, payment, customer and stock deduction are one change: it all happens, or none of it does.
+  const sold = applySale({ ...next, bills: [...next.bills, bill], payments }, bill, new Date())
+  return { data: sold, bill }
 }

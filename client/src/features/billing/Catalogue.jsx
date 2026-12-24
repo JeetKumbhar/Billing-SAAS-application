@@ -5,6 +5,8 @@ import Field from '../../components/Field.jsx'
 import { EmptyState } from '../../components/states.jsx'
 import { useDemoData } from '../../data/store.js'
 import { formatINR } from '../../lib/money.js'
+import { STATUS_TONE, formatQty, stockOf, stockStatus } from '../inventory/inventory.js'
+import Badge from '../../components/Badge.jsx'
 import ProductImage from '../products/ProductImage.jsx'
 import { WINDOW_DAYS, frequentlySold, sellableProducts } from './frequentlySold.js'
 
@@ -15,8 +17,16 @@ function ProductGrid({ products, onAdd }) {
         <li key={product.id} className="flex flex-col rounded-lg border border-slate-200 p-3">
           <div className="mb-2"><ProductImage product={product} size="card" /></div>
           <p className="text-sm font-semibold">{product.name}</p>
-          <p className="mb-2 text-sm text-slate-500">{formatINR(product.ratePaise)} / {product.unit}</p>
-          <Button size="sm" className="mt-auto" aria-label={`Add ${product.name}`} onClick={() => onAdd(product)}>
+          <p className="text-sm text-slate-500">{formatINR(product.ratePaise)} / {product.unit}</p>
+          <p className="mb-2 mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-600">
+            {stockStatus(product) === 'Out of stock' ? <Badge tone="red">Out of stock</Badge> : (
+              <>
+                <span>{stockStatus(product) === 'Low stock' ? `Only ${formatQty(stockOf(product))} ${product.unit} left` : `${formatQty(stockOf(product))} ${product.unit} in stock`}</span>
+                {stockStatus(product) === 'Low stock' && <Badge tone={STATUS_TONE['Low stock']}>Low stock</Badge>}
+              </>
+            )}
+          </p>
+          <Button size="sm" className="mt-auto" aria-label={`Add ${product.name}`} disabled={stockStatus(product) === 'Out of stock'} onClick={() => onAdd(product)}>
             <LuPlus aria-hidden />Add
           </Button>
         </li>

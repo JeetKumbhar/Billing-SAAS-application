@@ -25,6 +25,18 @@ export function addMissingSeedImages(data, today) {
   return { ...data, products: data.products.map((p) => (p.image === undefined ? { ...p, image: seeded.get(p.id) ?? null } : p)) }
 }
 
+// Demo data saved before inventory existed has no stock fields or movement history. Seeded products get their
+// seeded stock and history; anything the user added since starts at 0 with no history.
+export function addMissingStock(data, today) {
+  if (data.stockMovements && data.products.every((p) => p.stockQty !== undefined)) return data
+  const seed = createSeed(today)
+  const seeded = new Map(seed.products.map((p) => [p.id, p]))
+  const products = data.products.map((p) => (p.stockQty !== undefined ? p : { ...p, stockQty: seeded.get(p.id)?.stockQty ?? 0, lowStockThreshold: seeded.get(p.id)?.lowStockThreshold ?? 0 }))
+  const known = new Set(products.map((p) => p.id))
+  const stockMovements = data.stockMovements ?? seed.stockMovements.filter((m) => known.has(m.productId))
+  return { ...data, products, stockMovements }
+}
+
 // onReset runs after Reset Demo Data, so files the user uploaded in this browser are cleared with the data.
 export function createDemoStore(storage, now = () => new Date(), onReset = () => {}) {
   const listeners = new Set()
@@ -39,7 +51,7 @@ export function createDemoStore(storage, now = () => new Date(), onReset = () =>
 
   let data = read(storage)
   if (data) {
-    const upgraded = addMissingSeedImages(data, now())
+    const upgraded = addMissingStock(addMissingSeedImages(data, now()), now())
     if (upgraded !== data) {
       data = upgraded
       write(data)

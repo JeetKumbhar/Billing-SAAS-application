@@ -11,6 +11,7 @@ import Payments from '../pages/Payments.jsx'
 import Reports from '../pages/Reports.jsx'
 import Settings from '../pages/Settings.jsx'
 import NewBill from '../pages/NewBill.jsx'
+import StockHistory from '../pages/StockHistory.jsx'
 import NotFound from '../pages/NotFound.jsx'
 import { adminRoutes } from '../admin/AdminRoutes.jsx'
 
@@ -22,6 +23,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="products" element={<Products />} />
+          <Route path="products/stock-history" element={<StockHistory />} />
           <Route path="customers" element={<Customers />} />
           <Route path="customers/:customerId" element={<CustomerDetail />} />
           <Route path="bills" element={<Bills />} />

@@ -3,6 +3,7 @@ import Button from '../../components/Button.jsx'
 import Field from '../../components/Field.jsx'
 import { useToast } from '../../components/toastContext.js'
 import { demoStore, useDemoData } from '../../data/store.js'
+import { formatQty, stockOf } from '../inventory/inventory.js'
 import { UNITS, saveProduct } from './catalog.js'
 import { imageStore } from './imageStore.js'
 import { imageMeta } from './productImage.js'
@@ -22,6 +23,8 @@ export default function ProductForm({ product, onClose }) {
     rate: product ? String(product.ratePaise / 100) : '',
     description: product?.description ?? '',
     active: product?.active ?? true,
+    stockQty: '0',
+    lowStockThreshold: String(product?.lowStockThreshold ?? 0),
   }))
   const [imageChange, setImageChange] = useState(null) // { file } | { removed: true } | null
   const [saving, setSaving] = useState(false)
@@ -63,6 +66,12 @@ export default function ProductForm({ product, onClose }) {
         {[...UNITS, OTHER].map((unit) => <option key={unit}>{unit}</option>)}
       </Field>
       {form.unitChoice === OTHER && <Field label="Custom unit" required error={errors.unit} {...bind('customUnit')} />}
+      {product ? (
+        <Field label="On-hand stock" readOnly value={`${formatQty(stockOf(product))} ${product.unit}`} hint="Change stock with Stock in or Adjust on the Products list." />
+      ) : (
+        <Field label={`Opening stock (${form.unitChoice === OTHER ? form.customUnit || 'unit' : form.unitChoice})`} inputMode="decimal" error={errors.stockQty} {...bind('stockQty')} />
+      )}
+      <Field label="Low-stock alert at" inputMode="decimal" error={errors.lowStockThreshold} hint="Shown as Low stock at or below this quantity." {...bind('lowStockThreshold')} />
       <Field as="textarea" label="Description" rows={2} className="sm:col-span-2" {...bind('description')} />
       <ProductImageField image={product?.image} value={imageChange} onChange={setImageChange} />
       {errors.image && <p role="alert" className="text-xs text-red-600 sm:col-span-2">{errors.image}</p>}

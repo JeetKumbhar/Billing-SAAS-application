@@ -8,16 +8,18 @@ import Field from '../components/Field.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { useToast } from '../components/toastContext.js'
-import { demoStore } from '../data/store.js'
+import { demoStore, useDemoData } from '../data/store.js'
 import CartLines from '../features/billing/CartLines.jsx'
 import Catalogue from '../features/billing/Catalogue.jsx'
-import { addToCart, cartTotal, parsePaid, resetLineRate, saveBill, setLineRate } from '../features/billing/cart.js'
+import { addToCart, cartItems, cartTotal, parsePaid, resetLineRate, saveBill, setLineRate } from '../features/billing/cart.js'
+import { stockShortages } from '../features/inventory/inventory.js'
 import CustomerLookup from '../features/customers/CustomerLookup.jsx'
 import { paymentStatus } from '../lib/billing.js'
 import { toISODate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
 
-const blank = () => ({ customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
+const newRequestId = () => `req-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+const blank = () => ({ requestId: newRequestId(), customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
 
 function Row({ label, value, strong }) {
   return (
@@ -36,6 +38,8 @@ export default function NewBill() {
   const [open, setOpen] = useState(false)
   const [clearing, setClearing] = useState(false)
   const showToast = useToast()
+  const data = useDemoData()
+  const shortages = stockShortages(data, cartItems(draft.lines))
 
   const change = (changes) => { setDraft((d) => ({ ...d, ...changes })); setErrors({}) }
   const setLines = (update) => { setDraft((d) => ({ ...d, lines: update(d.lines) })); setErrors({}) }
@@ -94,6 +98,7 @@ export default function NewBill() {
             <h2 className="mb-1 hidden font-semibold lg:block">Current bill</h2>
             <CartLines
               lines={draft.lines}
+              shortages={shortages}
               onQty={(id, qty) => setLines((lines) => lines.map((l) => (l.productId === id ? { ...l, qty } : l)))}
               onRate={(id, rate) => setLines((lines) => setLineRate(lines, id, rate))}
               onResetRate={(id) => setLines((lines) => resetLineRate(lines, id))}

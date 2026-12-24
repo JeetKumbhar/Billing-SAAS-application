@@ -1,5 +1,6 @@
 // Product and category rules. Each change returns { data } or { errors }, never mutating input.
 import { toPaise } from '../../lib/money.js'
+import { appendMovement, quantityError, round3 } from '../inventory/inventory.js'
 import { validateImageMeta } from './productImage.js'
 
 export const UNITS = ['Bag', 'Kg', 'Ton', 'Pc', 'Litre', 'Metre']
@@ -41,7 +42,9 @@ export function deleteCategory(data, id, moveToId) {
   }
 }
 
-export function saveProduct(data, input) {
+// A new product may start with an opening quantity. After that, stock only changes through stock-in,
+// adjustments and sales, so editing a product never touches its on-hand quantity.
+export function saveProduct(data, input, now = new Date()) {
   const name = clean(input.name)
   const unit = clean(input.unit)
   const rate = clean(input.rate)
@@ -54,20 +57,33 @@ export function saveProduct(data, input) {
   else if (!category.active && existing?.categoryId !== category.id) errors.categoryId = 'This category is inactive.'
   if (!unit) errors.unit = 'Enter a unit.'
   if (!/^\d+(\.\d{1,2})?$/.test(rate) || Number(rate) <= 0) errors.rate = 'Enter a rate above 0, with up to 2 decimals.'
+  const thresholdText = clean(input.lowStockThreshold ?? '0') || '0'
+  const thresholdError = quantityError(thresholdText, unit, { allowZero: true })
+  if (thresholdError) errors.lowStockThreshold = thresholdError
+  const openingText = clean(input.stockQty ?? '0') || '0'
+  if (!existing) {
+    const openingError = quantityError(openingText, unit, { allowZero: true })
+    if (openingError) errors.stockQty = openingError
+  }
   const imageError = 'image' in input ? validateImageMeta(input.image) : null
   if (imageError) errors.image = imageError
   if (Object.keys(errors).length) return { errors }
 
   const fields = {
+    lowStockThreshold: round3(Number(thresholdText) || 0),
     name, unit, categoryId: category.id, ratePaise: toPaise(rate),
     description: clean(input.description), active: input.active !== false,
     // Leave the image alone unless the caller says what it should be.
     image: 'image' in input ? input.image ?? null : existing?.image ?? null,
   }
-  const products = existing
-    ? replace(data.products, existing.id, fields)
-    : [...data.products, { id: nextId('prd'), ...fields }]
-  return { data: { ...data, products } }
+  if (existing) return { data: { ...data, products: replace(data.products, existing.id, fields) } }
+  const product = { id: nextId('prd'), stockQty: 0, ...fields }
+  const added = { ...data, products: [...data.products, product], stockMovements: data.stockMovements ?? [] }
+  const opening = round3(Number(openingText))
+  const next = opening > 0
+    ? appendMovement(added, product, { type: 'Opening balance', qtyDelta: opening, reason: 'Opening stock' }, now)
+    : added
+  return { data: next }
 }
 
 export function filterProducts(products, { search = '', categoryId = '', status = '' }) {
