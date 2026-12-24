@@ -20,6 +20,7 @@ export function saveSettings(data, input) {
     invoicePrefix: prefix,
     logo: input.logo ?? null,
     gst: profile.gst,
+    autoInvoiceDemo: Boolean(input.autoInvoiceDemo),
   }
   return { data: { ...data, business } }
 }

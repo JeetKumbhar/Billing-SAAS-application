@@ -54,6 +54,12 @@ export function addMissingGst(data, today) {
   }
 }
 
+// Demo data saved before simulated invoice delivery has no message events and the setting is off.
+export function addMissingMessageEvents(data) {
+  if (data.messageEvents && data.business.autoInvoiceDemo !== undefined) return data
+  return { ...data, messageEvents: data.messageEvents ?? [], business: { ...data.business, autoInvoiceDemo: data.business.autoInvoiceDemo ?? false } }
+}
+
 // onReset runs after Reset Demo Data, so files the user uploaded in this browser are cleared with the data.
 export function createDemoStore(storage, now = () => new Date(), onReset = () => {}) {
   const listeners = new Set()
@@ -68,7 +74,7 @@ export function createDemoStore(storage, now = () => new Date(), onReset = () =>
 
   let data = read(storage)
   if (data) {
-    const upgraded = addMissingGst(addMissingStock(addMissingSeedImages(data, now()), now()), now())
+    const upgraded = addMissingMessageEvents(addMissingGst(addMissingStock(addMissingSeedImages(data, now()), now()), now()))
     if (upgraded !== data) {
       data = upgraded
       write(data)

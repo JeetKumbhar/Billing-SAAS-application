@@ -506,7 +506,7 @@ Acceptance: reports reconcile with bills/payments; settings are demo-only.
 - Add a stock movement/history view with opening balance, stock-in, adjustment and sale deduction entries.
 - Make demo reset restore product stock and stock movement seed data.
 
-### 14.3 GSTIN profile and GST invoice demo
+### 14.3 GSTIN profile and GST invoice demo.
 - Add a GST section in Business Settings with fictional demo GSTIN, legal name, address, state/state code and invoice prefix.
 - Add optional HSN/SAC and GST rate fields to product forms.
 - Add optional customer GSTIN, billing address and state fields to customer create/edit and bill customer details.

@@ -7,6 +7,7 @@ import Table from '../components/Table.jsx'
 import { EmptyState } from '../components/states.jsx'
 import { selectBills } from '../data/selectors.js'
 import { useDemoData } from '../data/store.js'
+import { eventsForBill } from '../features/messages/invoiceDelivery.js'
 import Invoice from '../features/invoice/Invoice.jsx'
 import { formatDate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
@@ -47,6 +48,11 @@ export default function BillDetail() {
         </span>
       </div>
       <Invoice business={data.business} bill={bill} />
+      {eventsForBill(data, bill.id).length > 0 && (
+        <Card title="Invoice delivery (demo)" className="no-print mx-auto mt-4 max-w-[210mm]">
+          {eventsForBill(data, bill.id).map((e) => <p key={e.id} className="text-sm">{e.documentName} to {e.mobile}: <strong>{e.state}</strong> (simulated, no real message is created)</p>)}
+        </Card>
+      )}
       <Card title="Payment history" className="no-print mx-auto mt-4 max-w-[210mm]">
         {payments.length ? <Table columns={PAYMENT_COLUMNS} rows={payments} caption="Payment history" /> : <p className="text-sm text-slate-500">No payments recorded.</p>}
         {bill.duePaise > 0 && <Link to={`/payments?customer=${bill.customerId}`} className="mt-3 inline-block text-sm font-semibold text-brand-600">Go to Payments</Link>}

@@ -69,6 +69,13 @@ export default function Settings() {
             <Field as="textarea" label="Invoice note" rows={2} hint="Shown at the bottom of every invoice." {...bind('notes')} />
           </div>
         </Card>
+        <Card title="Automatic invoice delivery (demo)" className="mb-4">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={Boolean(form.autoInvoiceDemo)} onChange={(e) => setForm({ ...form, autoInvoiceDemo: e.target.checked })} />
+            Queue an invoice PDF for the customer after each bill
+          </label>
+          <p className="mt-2 text-xs text-slate-600">Simulation only. A "Demo queued" entry is recorded with the document name. No PDF is created and no WhatsApp message is created. This is separate from payment reminders.</p>
+        </Card>
         <Card title="GST invoicing (demo)" className="mb-4">
           <p className="mb-3 text-sm text-slate-600">Demo calculations with fictional values only. Not validated with GSTN, and not an e-invoice or e-way bill. Prices are treated as tax-exclusive and GST is added on top.</p>
           <label className="mb-3 flex items-center gap-2 text-sm font-semibold">

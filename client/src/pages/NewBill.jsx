@@ -12,6 +12,7 @@ import { demoStore, useDemoData } from '../data/store.js'
 import CartLines from '../features/billing/CartLines.jsx'
 import Catalogue from '../features/billing/Catalogue.jsx'
 import { addToCart, cartItems, cartTotal, parsePaid, resetLineRate, saveBill, setLineRate } from '../features/billing/cart.js'
+import { eventsForBill } from '../features/messages/invoiceDelivery.js'
 import { STATES, billTaxBreakup, gstEnabled, stateName, supplyType } from '../features/gst/gst.js'
 import { stockShortages } from '../features/inventory/inventory.js'
 import CustomerLookup from '../features/customers/CustomerLookup.jsx'
@@ -63,12 +64,15 @@ export default function NewBill() {
 
   const startNew = () => { setDraft(blank()); setErrors({}); setSaved(null); setOpen(false) }
 
+  const queued = saved ? eventsForBill(data, saved.id)[0] : null
+
   if (saved) {
     return (
       <Card className="mx-auto max-w-md text-center">
         <LuCircleCheck className="mx-auto mb-2 size-10 text-green-600" aria-hidden />
         <h1 className="text-xl font-bold">Bill {saved.number} saved</h1>
         <p className="mb-4 text-sm text-slate-500">Demo bill. No real payment was taken.</p>
+        {queued && <p className="mb-4 rounded-lg bg-slate-50 p-2 text-sm">{queued.documentName} for {queued.mobile}: <strong>{queued.state}</strong>. Simulated only, no real message is created.</p>}
         <div className="flex justify-center gap-3">
           <Button onClick={startNew}>Create another bill</Button>
           <Link to={`/bills/${saved.id}`} className="self-center text-sm font-semibold text-brand-600">View invoice</Link>

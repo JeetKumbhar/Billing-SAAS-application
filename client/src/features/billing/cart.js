@@ -3,6 +3,7 @@ import { billTotal } from '../../lib/billing.js'
 import { toISODate } from '../../lib/dates.js'
 import { toPaise } from '../../lib/money.js'
 import { buildGstSnapshot, gstEnabled, gstinError } from '../gst/gst.js'
+import { queueInvoiceDocument } from '../messages/invoiceDelivery.js'
 import { saveCustomer } from '../customers/customers.js'
 import { applySale, stockShortages } from '../inventory/inventory.js'
 import { sellableProducts } from './frequentlySold.js'
@@ -120,5 +121,6 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId,
     : next.payments
   // Bill, payment, customer and stock deduction are one change: it all happens, or none of it does.
   const sold = applySale({ ...next, bills: [...next.bills, bill], payments }, bill, new Date())
-  return { data: sold, bill }
+  // The simulated delivery event is added last and can never undo the bill or the stock deduction.
+  return { data: queueInvoiceDocument(sold, bill), bill }
 }

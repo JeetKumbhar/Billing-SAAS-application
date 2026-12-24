@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import Badge from '../components/Badge.jsx'
 import Button from '../components/Button.jsx'
 import Card from '../components/Card.jsx'
 import Field from '../components/Field.jsx'
@@ -72,6 +73,15 @@ export default function Payments() {
     { key: 'state', header: 'State', render: (r) => `${r.state} (simulated)` },
   ]
 
+  const invoiceEvents = [...(data.messageEvents ?? [])].reverse().slice(0, 10).map((e) => ({ ...e, customer: data.customers.find((c) => c.id === e.customerId)?.name }))
+  const invoiceColumns = [
+    { key: 'when', header: 'When', render: (e) => formatDate(e.createdAt.slice(0, 10)) },
+    { key: 'customer', header: 'Customer' },
+    { key: 'mobile', header: 'Mobile' },
+    { key: 'doc', header: 'Document', render: (e) => <Link className="font-semibold text-brand-600" to={`/bills/${e.billId}`}>{e.documentName}</Link> },
+    { key: 'state', header: 'State', render: (e) => <Badge tone="amber">{e.state}</Badge> },
+  ]
+
   const cards = [
     ['Total Payments', formatINR(summary.collectedPaise)],
     ['Received This Month', formatINR(summary.monthPaise)],
@@ -113,6 +123,9 @@ export default function Payments() {
       </Card>
       <Card title="Reminder activity (demo)" className="mt-4">
         {activity.length ? <Table columns={activityColumns} rows={activity} caption="Reminder activity" /> : <p className="text-sm text-slate-500">No reminders simulated yet. No real messages are ever sent in this demo.</p>}
+      </Card>
+      <Card title="Invoice delivery activity (demo)" className="mt-4">
+        {invoiceEvents.length ? <Table columns={invoiceColumns} rows={invoiceEvents} caption="Invoice delivery activity" /> : <p className="text-sm text-slate-500">No invoice documents queued yet. Turn on automatic invoice delivery in Settings. Everything here is simulated.</p>}
       </Card>
       <Modal open={reminding !== null} title="Payment Reminder" onClose={() => setReminding(null)}>
         {reminding && <ReminderModal customer={reminding} onClose={() => setReminding(null)} />}

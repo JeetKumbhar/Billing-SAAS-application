@@ -103,6 +103,7 @@ export function createSeed(today = new Date()) {
     business: {
       name: 'Sarthak Traders', tagline: 'Retail Billing System',
       address: 'Shop No. 12, Main Market, Sample City', phone: '+91 00000 00000',
+      autoInvoiceDemo: false,
       logo: null, invoicePrefix: 'ST', notes: 'Thank you for your business!',
       // Fictional test GSTIN. GST invoicing starts switched off so existing bills stay non-GST.
       gst: { enabled: false, gstin: '27ABCDE1234F1Z5', legalName: 'Sarthak Traders (Demo)', address: 'Shop No. 12, Main Market, Sample City', stateCode: '27' },
@@ -115,5 +116,6 @@ export function createSeed(today = new Date()) {
     bills,
     payments,
     reminders: [],
+    messageEvents: [],
   }
 }
