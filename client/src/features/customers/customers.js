@@ -1,3 +1,5 @@
+import { gstinError, normalizeGstin, stateName } from '../gst/gst.js'
+
 // Customer rules. A "draft" is a customer that is validated but not yet saved.
 const clean = (value) => String(value ?? '').trim().replace(/\s+/g, ' ')
 const digits = (value) => String(value ?? '').replace(/\D/g, '')
@@ -20,8 +22,19 @@ export function validateCustomer(customers, input) {
     const owner = customers.find((c) => c.id !== input.id && c.mobile === mobile)
     if (owner) errors.mobile = `Already used by ${owner.name}.`
   }
+  // GST details are optional, but when given they must be valid.
+  const gstin = normalizeGstin(input.gstin)
+  const stateCode = clean(input.stateCode)
+  if (gstin) {
+    const problem = gstinError(gstin)
+    if (problem) errors.gstin = problem
+    else if (stateCode && stateCode !== gstin.slice(0, 2)) errors.stateCode = 'The state must match the first two digits of the GSTIN.'
+  }
+  if (stateCode && !stateName(stateCode)) errors.stateCode = 'Choose a valid state.'
   if (Object.keys(errors).length) return { errors }
-  return { customer: { name, mobile, address: clean(input.address) } }
+  return {
+    customer: { name, mobile, address: clean(input.address), billingAddress: clean(input.billingAddress), gstin, stateCode: stateCode || gstin.slice(0, 2) },
+  }
 }
 
 export function saveCustomer(data, input) {

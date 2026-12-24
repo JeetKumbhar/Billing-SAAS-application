@@ -4,7 +4,7 @@ import { lineTotal } from '../../lib/billing.js'
 import { formatINR } from '../../lib/money.js'
 import { appliedRate, isOverridden, qtyError, rateError } from './cart.js'
 
-export default function CartLines({ lines, shortages = {}, onQty, onRate, onResetRate, onRemove }) {
+export default function CartLines({ lines, gstOn = false, shortages = {}, onQty, onRate, onResetRate, onRemove }) {
   if (!lines.length) return <p className="py-6 text-center text-sm text-slate-500">No products added yet.</p>
   return (
     <ul className="divide-y divide-slate-100">
@@ -29,6 +29,7 @@ export default function CartLines({ lines, shortages = {}, onQty, onRate, onRese
               <Field label={`Rate (₹/${line.unit})`} inputMode="decimal" className="w-28" value={line.rate} error={rError} onChange={(e) => onRate(line.productId, e.target.value)} />
               <p className="ml-auto pt-8 text-sm font-semibold">{qError || rError ? '—' : formatINR(lineTotal({ ratePaise: appliedRate(line), qty: Number(line.qty) }))}</p>
             </div>
+            {gstOn && <p className="mt-1 text-xs text-slate-500">{line.gstRate == null ? 'No GST rate set: billed at 0%' : `GST ${line.gstRate}%`}{line.hsn ? ` · HSN ${line.hsn}` : ''}</p>}
             {stockProblem && <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{stockProblem} Reduce the quantity.</p>}
             {custom && (
               <p className="mt-1 flex items-center gap-2 text-xs">

@@ -74,7 +74,7 @@ export default function CustomerDetail() {
         {payments.length ? <Table columns={PAYMENT_COLUMNS} rows={payments} caption="Payments" /> : <EmptyState title="No payments yet" />}
       </Card>
       <Modal open={editing} title="Edit Customer" onClose={() => setEditing(false)}>
-        <CustomerForm initial={{ name: customer.name, mobile: customer.mobile, address: customer.address }} onSubmit={save} onCancel={() => setEditing(false)} />
+        <CustomerForm initial={{ name: customer.name, mobile: customer.mobile, address: customer.address, billingAddress: customer.billingAddress ?? '', gstin: customer.gstin ?? '', stateCode: customer.stateCode ?? '' }} onSubmit={save} onCancel={() => setEditing(false)} />
       </Modal>
     </>
   )

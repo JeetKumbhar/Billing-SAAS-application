@@ -3,6 +3,7 @@ import Button from '../../components/Button.jsx'
 import Field from '../../components/Field.jsx'
 import { useToast } from '../../components/toastContext.js'
 import { demoStore, useDemoData } from '../../data/store.js'
+import { GST_RATES } from '../gst/gst.js'
 import { formatQty, stockOf } from '../inventory/inventory.js'
 import { UNITS, saveProduct } from './catalog.js'
 import { imageStore } from './imageStore.js'
@@ -23,6 +24,8 @@ export default function ProductForm({ product, onClose }) {
     rate: product ? String(product.ratePaise / 100) : '',
     description: product?.description ?? '',
     active: product?.active ?? true,
+    hsn: product?.hsn ?? '',
+    gstRate: product?.gstRate == null ? '' : String(product.gstRate),
     stockQty: '0',
     lowStockThreshold: String(product?.lowStockThreshold ?? 0),
   }))
@@ -72,6 +75,11 @@ export default function ProductForm({ product, onClose }) {
         <Field label={`Opening stock (${form.unitChoice === OTHER ? form.customUnit || 'unit' : form.unitChoice})`} inputMode="decimal" error={errors.stockQty} {...bind('stockQty')} />
       )}
       <Field label="Low-stock alert at" inputMode="decimal" error={errors.lowStockThreshold} hint="Shown as Low stock at or below this quantity." {...bind('lowStockThreshold')} />
+      <Field label="HSN/SAC code (optional)" inputMode="numeric" placeholder="e.g. 2523" error={errors.hsn} {...bind('hsn')} />
+      <Field as="select" label="GST rate (optional, demo)" error={errors.gstRate} hint="Used only when GST invoicing is on. Demo rates, confirm with your CA." {...bind('gstRate')}>
+        <option value="">Not set</option>
+        {GST_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
+      </Field>
       <Field as="textarea" label="Description" rows={2} className="sm:col-span-2" {...bind('description')} />
       <ProductImageField image={product?.image} value={imageChange} onChange={setImageChange} />
       {errors.image && <p role="alert" className="text-xs text-red-600 sm:col-span-2">{errors.image}</p>}

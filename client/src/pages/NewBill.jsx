@@ -12,6 +12,7 @@ import { demoStore, useDemoData } from '../data/store.js'
 import CartLines from '../features/billing/CartLines.jsx'
 import Catalogue from '../features/billing/Catalogue.jsx'
 import { addToCart, cartItems, cartTotal, parsePaid, resetLineRate, saveBill, setLineRate } from '../features/billing/cart.js'
+import { STATES, billTaxBreakup, gstEnabled, stateName, supplyType } from '../features/gst/gst.js'
 import { stockShortages } from '../features/inventory/inventory.js'
 import CustomerLookup from '../features/customers/CustomerLookup.jsx'
 import { paymentStatus } from '../lib/billing.js'
@@ -19,7 +20,7 @@ import { toISODate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
 
 const newRequestId = () => `req-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-const blank = () => ({ requestId: newRequestId(), customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
+const blank = () => ({ requestId: newRequestId(), placeOfSupply: '', customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
 
 function Row({ label, value, strong }) {
   return (
@@ -39,12 +40,17 @@ export default function NewBill() {
   const [clearing, setClearing] = useState(false)
   const showToast = useToast()
   const data = useDemoData()
+  const gstOn = gstEnabled(data)
   const shortages = stockShortages(data, cartItems(draft.lines))
+  const savedCustomer = draft.customer?.draft ?? data.customers.find((c) => c.id === draft.customer?.id)
+  const posCode = draft.placeOfSupply || savedCustomer?.stateCode || data.business.gst?.stateCode || ''
+  const supply = supplyType(data.business.gst?.stateCode, posCode)
+  const taxes = billTaxBreakup(cartItems(draft.lines, gstOn), supply)
 
   const change = (changes) => { setDraft((d) => ({ ...d, ...changes })); setErrors({}) }
   const setLines = (update) => { setDraft((d) => ({ ...d, lines: update(d.lines) })); setErrors({}) }
 
-  const total = cartTotal(draft.lines)
+  const total = cartTotal(draft.lines, gstOn)
   const paid = Math.min(parsePaid(draft.paid) ?? 0, total)
 
   const save = () => {
@@ -96,7 +102,17 @@ export default function NewBill() {
           </button>
           <div className={`${open ? 'block' : 'hidden'} max-h-[65vh] overflow-y-auto pt-3 lg:block lg:max-h-none lg:pt-0`}>
             <h2 className="mb-1 hidden font-semibold lg:block">Current bill</h2>
+            {gstOn && (
+              <div className="mb-2 rounded-lg bg-slate-50 p-2 text-xs">
+                <Field as="select" label="Place of supply" value={draft.placeOfSupply} onChange={(e) => change({ placeOfSupply: e.target.value })}>
+                  <option value="">Automatic: {stateName(posCode) || 'business state'}</option>
+                  {STATES.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
+                </Field>
+                <p className="mt-1 text-slate-600">{supply === 'intra' ? 'Same state: CGST + SGST' : 'Different state: IGST'}. Demo GST calculation, tax added on top of the rates.</p>
+              </div>
+            )}
             <CartLines
+              gstOn={gstOn}
               lines={draft.lines}
               shortages={shortages}
               onQty={(id, qty) => setLines((lines) => lines.map((l) => (l.productId === id ? { ...l, qty } : l)))}
@@ -105,7 +121,17 @@ export default function NewBill() {
               onRemove={(id) => setLines((lines) => lines.filter((l) => l.productId !== id))}
             />
             <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">
-              <Row label="Subtotal" value={formatINR(total)} />
+              {gstOn ? (
+                <>
+                  <Row label="Taxable value" value={formatINR(taxes.taxable)} />
+                  {supply === 'intra' ? (
+                    <>
+                      <Row label="CGST" value={formatINR(taxes.cgst)} />
+                      <Row label="SGST" value={formatINR(taxes.sgst)} />
+                    </>
+                  ) : <Row label="IGST" value={formatINR(taxes.igst)} />}
+                </>
+              ) : <Row label="Subtotal" value={formatINR(total)} />}
               <Row label="Grand Total" value={formatINR(total)} strong />
             </div>
             <div className="mt-3 flex items-end gap-2">

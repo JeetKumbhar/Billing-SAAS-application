@@ -37,6 +37,23 @@ export function addMissingStock(data, today) {
   return { ...data, products, stockMovements }
 }
 
+// Demo data saved before GST support has no GST profile, product tax fields or customer GST details.
+export function addMissingGst(data, today) {
+  const needsProfile = !data.business.gst
+  const needsProducts = data.products.some((p) => p.gstRate === undefined)
+  const needsCustomers = data.customers.some((c) => c.gstin === undefined)
+  if (!needsProfile && !needsProducts && !needsCustomers) return data
+  const seed = createSeed(today)
+  const prd = new Map(seed.products.map((p) => [p.id, p]))
+  const cus = new Map(seed.customers.map((c) => [c.id, c]))
+  return {
+    ...data,
+    business: needsProfile ? { ...data.business, gst: seed.business.gst } : data.business,
+    products: data.products.map((p) => (p.gstRate === undefined ? { ...p, hsn: prd.get(p.id)?.hsn ?? '', gstRate: prd.get(p.id)?.gstRate ?? null } : p)),
+    customers: data.customers.map((c) => (c.gstin === undefined ? { ...c, billingAddress: '', gstin: cus.get(c.id)?.gstin ?? '', stateCode: cus.get(c.id)?.stateCode ?? '' } : c)),
+  }
+}
+
 // onReset runs after Reset Demo Data, so files the user uploaded in this browser are cleared with the data.
 export function createDemoStore(storage, now = () => new Date(), onReset = () => {}) {
   const listeners = new Set()
@@ -51,7 +68,7 @@ export function createDemoStore(storage, now = () => new Date(), onReset = () =>
 
   let data = read(storage)
   if (data) {
-    const upgraded = addMissingStock(addMissingSeedImages(data, now()), now())
+    const upgraded = addMissingGst(addMissingStock(addMissingSeedImages(data, now()), now()), now())
     if (upgraded !== data) {
       data = upgraded
       write(data)

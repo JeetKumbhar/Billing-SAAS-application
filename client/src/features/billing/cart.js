@@ -2,6 +2,7 @@
 import { billTotal } from '../../lib/billing.js'
 import { toISODate } from '../../lib/dates.js'
 import { toPaise } from '../../lib/money.js'
+import { buildGstSnapshot, gstEnabled, gstinError } from '../gst/gst.js'
 import { saveCustomer } from '../customers/customers.js'
 import { applySale, stockShortages } from '../inventory/inventory.js'
 import { sellableProducts } from './frequentlySold.js'
@@ -14,8 +15,8 @@ export function addToCart(lines, product) {
   if (lines.some((line) => line.productId === product.id)) {
     return lines.map((line) => (line.productId === product.id ? { ...line, qty: String((Number(line.qty) || 0) + 1) } : line))
   }
-  const { id: productId, name, unit, ratePaise } = product
-  return [...lines, { productId, name, unit, defaultRatePaise: ratePaise, rate: rateText(ratePaise), qty: '1' }]
+  const { id: productId, name, unit, ratePaise, hsn = '', gstRate = null } = product
+  return [...lines, { productId, name, unit, hsn, gstRate, defaultRatePaise: ratePaise, rate: rateText(ratePaise), qty: '1' }]
 }
 
 // The rate is kept as typed text, in rupees.
@@ -46,11 +47,15 @@ export function qtyError({ qty, unit }) {
 }
 
 // The saved bill item keeps the final applied rate and the default it started from.
-export const cartItems = (lines) => lines
+// With GST invoicing on, each item also snapshots its HSN/SAC and GST rate (a missing rate bills at 0%).
+export const cartItems = (lines, gstOn = false) => lines
   .filter((line) => !qtyError(line) && !rateError(line))
-  .map(({ productId, name, unit, defaultRatePaise, qty, ...line }) => ({ productId, name, unit, qty: Number(qty), ratePaise: appliedRate(line), defaultRatePaise }))
+  .map(({ productId, name, unit, defaultRatePaise, qty, hsn, gstRate, ...line }) => ({
+    productId, name, unit, qty: Number(qty), ratePaise: appliedRate(line), defaultRatePaise,
+    ...(gstOn ? { hsn: hsn ?? '', gstRate: gstRate ?? 0 } : {}),
+  }))
 
-export const cartTotal = (lines) => billTotal(cartItems(lines))
+export const cartTotal = (lines, gstOn = false) => billTotal(cartItems(lines, gstOn))
 
 // Blank means nothing paid.
 export function parsePaid(text) {
@@ -66,7 +71,7 @@ export function nextBillNumber({ business, bills }) {
 
 // Saves the bill, its payment and any new customer together, or nothing at all.
 // requestId identifies one bill draft, so submitting the same draft twice cannot deduct stock twice.
-export function saveBill(data, { customer, lines, date, paid, method, requestId }, today = new Date()) {
+export function saveBill(data, { customer, lines, date, paid, method, requestId, placeOfSupply = '' }, today = new Date()) {
   const errors = {}
   const sellable = new Set(sellableProducts(data).map((p) => p.id))
 
@@ -84,7 +89,9 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId 
   }
   if (!date || date > toISODate(today)) errors.date = 'Choose today or an earlier date.'
 
-  const total = cartTotal(lines)
+  const gstOn = gstEnabled(data)
+  if (gstOn && gstinError(data.business.gst.gstin)) errors.lines = errors.lines ?? 'Complete the GST profile in Settings first.'
+  const total = cartTotal(lines, gstOn)
   const paidPaise = parsePaid(paid)
   if (paidPaise === null) errors.paid = 'Enter an amount with up to 2 decimals.'
   else if (paidPaise > total) errors.paid = 'Amount paid cannot exceed the total.'
@@ -102,7 +109,12 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId 
   }
 
   const number = nextBillNumber(data)
-  const bill = { id: `bill-${number}`, number, date, customerId, items: cartItems(lines), ...(requestId ? { requestId } : {}) }
+  const billCustomer = next.customers.find((c) => c.id === customerId)
+  const bill = {
+    id: `bill-${number}`, number, date, customerId, items: cartItems(lines, gstOn),
+    ...(gstOn ? { gst: buildGstSnapshot(next, billCustomer, placeOfSupply) } : {}),
+    ...(requestId ? { requestId } : {}),
+  }
   const payments = paidPaise > 0
     ? [...next.payments, { id: `pay-${number}`, billId: bill.id, amountPaise: paidPaise, date, method, reference: '' }]
     : next.payments
