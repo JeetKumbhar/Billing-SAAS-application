@@ -11,7 +11,7 @@ import { useToast } from '../components/toastContext.js'
 import { demoStore } from '../data/store.js'
 import CartLines from '../features/billing/CartLines.jsx'
 import Catalogue from '../features/billing/Catalogue.jsx'
-import { addToCart, cartTotal, parsePaid, saveBill } from '../features/billing/cart.js'
+import { addToCart, cartTotal, parsePaid, resetLineRate, saveBill, setLineRate } from '../features/billing/cart.js'
 import CustomerLookup from '../features/customers/CustomerLookup.jsx'
 import { paymentStatus } from '../lib/billing.js'
 import { toISODate } from '../lib/dates.js'
@@ -95,6 +95,8 @@ export default function NewBill() {
             <CartLines
               lines={draft.lines}
               onQty={(id, qty) => setLines((lines) => lines.map((l) => (l.productId === id ? { ...l, qty } : l)))}
+              onRate={(id, rate) => setLines((lines) => setLineRate(lines, id, rate))}
+              onResetRate={(id) => setLines((lines) => resetLineRate(lines, id))}
               onRemove={(id) => setLines((lines) => lines.filter((l) => l.productId !== id))}
             />
             <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">

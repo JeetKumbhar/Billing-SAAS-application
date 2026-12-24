@@ -7,13 +7,35 @@ import { sellableProducts } from './frequentlySold.js'
 
 const WHOLE_UNITS = ['Bag', 'Pc']
 
+// Each line starts at the product's saved selling rate and can be changed for this bill only.
+// defaultRatePaise is the saved rate when the product was added. The Product record itself is never touched here.
 export function addToCart(lines, product) {
   if (lines.some((line) => line.productId === product.id)) {
     return lines.map((line) => (line.productId === product.id ? { ...line, qty: String((Number(line.qty) || 0) + 1) } : line))
   }
   const { id: productId, name, unit, ratePaise } = product
-  return [...lines, { productId, name, unit, ratePaise, qty: '1' }]
+  return [...lines, { productId, name, unit, defaultRatePaise: ratePaise, rate: rateText(ratePaise), qty: '1' }]
 }
+
+// The rate is kept as typed text, in rupees.
+export const rateText = (paise) => String(paise / 100)
+
+export function rateError({ rate }) {
+  const text = String(rate).trim()
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text) || Number(text) <= 0) return 'Enter a rate above ₹0 (up to 2 decimals).'
+  return null
+}
+
+// The rate this line will be billed at, in paise, or null while the text is not a valid rate.
+export const appliedRate = (line) => (rateError(line) ? null : toPaise(String(line.rate).trim()))
+
+export const isOverridden = (line) => {
+  const applied = appliedRate(line)
+  return applied !== null && applied !== line.defaultRatePaise
+}
+
+export const setLineRate = (lines, productId, rate) => lines.map((line) => (line.productId === productId ? { ...line, rate } : line))
+export const resetLineRate = (lines, productId) => lines.map((line) => (line.productId === productId ? { ...line, rate: rateText(line.defaultRatePaise) } : line))
 
 export function qtyError({ qty, unit }) {
   const text = String(qty).trim()
@@ -22,7 +44,10 @@ export function qtyError({ qty, unit }) {
   return null
 }
 
-export const cartItems = (lines) => lines.filter((line) => !qtyError(line)).map((line) => ({ ...line, qty: Number(line.qty) }))
+// The saved bill item keeps the final applied rate and the default it started from.
+export const cartItems = (lines) => lines
+  .filter((line) => !qtyError(line) && !rateError(line))
+  .map(({ productId, name, unit, defaultRatePaise, qty, ...line }) => ({ productId, name, unit, qty: Number(qty), ratePaise: appliedRate(line), defaultRatePaise }))
 
 export const cartTotal = (lines) => billTotal(cartItems(lines))
 
@@ -45,7 +70,7 @@ export function saveBill(data, { customer, lines, date, paid, method }, today = 
 
   if (!customer) errors.customer = 'Select or create a customer.'
   if (!lines.length) errors.lines = 'Add at least one product.'
-  else if (lines.some((line) => qtyError(line) || !(line.ratePaise > 0))) errors.lines = 'Correct the highlighted quantities.'
+  else if (lines.some((line) => qtyError(line) || rateError(line))) errors.lines = 'Correct the highlighted quantities and rates.'
   else if (lines.some((line) => !sellable.has(line.productId))) errors.lines = 'Remove products that are no longer active.'
   if (!date || date > toISODate(today)) errors.date = 'Choose today or an earlier date.'
 
