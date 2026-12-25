@@ -3,7 +3,7 @@ import Button from '../../components/Button.jsx'
 import Field from '../../components/Field.jsx'
 import { useToast } from '../../components/toastContext.js'
 import { demoStore, useDemoData } from '../../data/store.js'
-import { GST_RATES } from '../gst/gst.js'
+import { GST_RATE_SUGGESTIONS } from '../gst/gst.js'
 import { formatQty, stockOf } from '../inventory/inventory.js'
 import { UNITS, saveProduct } from './catalog.js'
 import { imageStore } from './imageStore.js'
@@ -76,10 +76,9 @@ export default function ProductForm({ product, onClose }) {
       )}
       <Field label="Low-stock alert at" inputMode="decimal" error={errors.lowStockThreshold} hint="Shown as Low stock at or below this quantity." {...bind('lowStockThreshold')} />
       <Field label="HSN/SAC code (optional)" inputMode="numeric" placeholder="e.g. 2523" error={errors.hsn} {...bind('hsn')} />
-      <Field as="select" label="GST rate (optional, demo)" error={errors.gstRate} hint="Used only when GST invoicing is on. Demo rates, confirm with your CA." {...bind('gstRate')}>
-        <option value="">Not set</option>
-        {GST_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
-      </Field>
+      <Field label="GST Rate (%)" inputMode="decimal" list="gst-rate-suggestions" placeholder="Not configured" error={errors.gstRate}
+        hint="Leave blank if not configured: the product then cannot be used on a GST invoice. Suggestions are only a convenience. Confirm the correct HSN/SAC and rate with your tax professional." {...bind('gstRate')} />
+      <datalist id="gst-rate-suggestions">{GST_RATE_SUGGESTIONS.map((rate) => <option key={rate} value={rate} />)}</datalist>
       <Field as="textarea" label="Description" rows={2} className="sm:col-span-2" {...bind('description')} />
       <ProductImageField image={product?.image} value={imageChange} onChange={setImageChange} />
       {errors.image && <p role="alert" className="text-xs text-red-600 sm:col-span-2">{errors.image}</p>}

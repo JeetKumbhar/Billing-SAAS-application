@@ -11,14 +11,15 @@ import { sellerSnapshot } from '../billing/cart.js'
 // from current product settings. Payment status is left off on purpose, so the document does not change when
 // later payments are recorded.
 const BOX = 'border border-black'
-const COLUMNS = [
-  ['Challan No.', 'w-[11%]'], ['Vehicle No.', 'w-[11%]'], ['HSN/SAC Code', 'w-[11%]'], ['Material Type', 'w-[26%]'],
-  ['Size', 'w-[8%]'], ['Qty', 'w-[9%]'], ['Rate', 'w-[10%]'], ['Total', 'w-[14%]'],
-]
+// Column order follows the offline bill. GST % is added for GST invoices only, so a Non-GST invoice never
+// suggests that tax was charged.
+const columnsFor = (gstInvoice) => (gstInvoice
+  ? [['Challan No.', 'w-[10%]'], ['Vehicle No.', 'w-[10%]'], ['HSN/SAC Code', 'w-[10%]'], ['Material Type', 'w-[22%]'], ['Size', 'w-[7%]'], ['Qty', 'w-[10%]'], ['Rate', 'w-[10%]'], ['GST %', 'w-[7%]'], ['Total', 'w-[14%]']]
+  : [['Challan No.', 'w-[11%]'], ['Vehicle No.', 'w-[11%]'], ['HSN/SAC Code', 'w-[11%]'], ['Material Type', 'w-[26%]'], ['Size', 'w-[8%]'], ['Qty', 'w-[9%]'], ['Rate', 'w-[10%]'], ['Total', 'w-[14%]']])
 
 function DetailLine({ label, value }) {
   return (
-    <p className="flex min-h-7 items-end gap-2 break-words">
+    <p className="flex min-h-7 items-end gap-2 wrap-break-word">
       <span className="shrink-0 font-bold">{label}</span>
       <span className="min-w-0 flex-1 border-b border-dotted border-black pb-0.5">{value || '\u00a0'}</span>
     </p>
@@ -47,7 +48,7 @@ export default function Invoice({ business, bill }) {
 
   return (
     <div className="overflow-x-auto">
-      <article className="invoice mx-auto min-w-[44rem] max-w-[210mm] border-2 border-black bg-white text-sm leading-snug text-black [box-decoration-break:clone]" aria-label={heading}>
+      <article className="invoice mx-auto min-w-176 max-w-[210mm] border-2 border-black bg-white text-sm leading-snug text-black [box-decoration-break:clone]" aria-label={heading}>
         <header className="border-b-2 border-black">
           <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-3 pt-2 font-bold">
             <p>{seller.proprietor && `Pro. ${seller.proprietor}`}</p>
@@ -60,7 +61,7 @@ export default function Invoice({ business, bill }) {
           <div className="flex items-center justify-center gap-4 px-3 py-2">
             {business.logo ? <img src={business.logo} alt="" className="size-20 shrink-0 object-contain" /> : <div aria-hidden className="size-20 shrink-0 border border-dashed border-black" />}
             <div className="min-w-0 text-center">
-              <h2 className="break-words text-4xl font-black uppercase tracking-wide">{seller.name}</h2>
+              <h2 className="wrap-break-word text-4xl font-black uppercase tracking-wide">{seller.name}</h2>
               {seller.invoiceTagline && <p className="text-lg font-bold uppercase">{seller.invoiceTagline}</p>}
             </div>
           </div>
@@ -85,24 +86,51 @@ export default function Invoice({ business, bill }) {
         <table className="w-full table-fixed border-collapse">
           <thead className="table-header-group">
             <tr className="border-b-2 border-black text-center">
-              {COLUMNS.map(([label, width]) => <th key={label} scope="col" className={`${width} ${BOX} px-1 py-2 font-bold`}>{label}</th>)}
+              {columnsFor(gstInvoice).map(([label, width]) => <th key={label} scope="col" className={`${width} ${BOX} px-1 py-2 font-bold`}>{label}</th>)}
             </tr>
           </thead>
           <tbody>
             {bill.items.map((item, index) => (
               <tr key={index} className="break-inside-avoid align-top">
-                <td className={`${BOX} break-words px-1.5 py-2`}>{item.challanNo}</td>
-                <td className={`${BOX} break-words px-1.5 py-2`}>{item.vehicleNo}</td>
-                <td className={`${BOX} break-words px-1.5 py-2`}>{gstInvoice ? item.hsn : ''}</td>
-                <td className={`${BOX} break-words px-1.5 py-2`}>{item.name}</td>
-                <td className={`${BOX} break-words px-1.5 py-2`}>{item.size}</td>
+                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.challanNo || bill.challanNo}</td>
+                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.vehicleNo || bill.vehicleNo}</td>
+                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{gstInvoice ? item.hsn : ''}</td>
+                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.name}</td>
+                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.size}</td>
                 <td className={`${BOX} px-1.5 py-2 text-right`}>{item.qty} {item.unit}</td>
                 <td className={`${BOX} whitespace-nowrap px-1.5 py-2 text-right`}>{formatINR(item.ratePaise)}</td>
+                {gstInvoice && <td className={`${BOX} px-1.5 py-2 text-right`}>{item.gstRate ?? 0}%</td>}
                 <td className={`${BOX} whitespace-nowrap px-1.5 py-2 text-right`}>{formatINR(lineTotal(item))}</td>
               </tr>
             ))}
           </tbody>
         </table>
+
+        {gstInvoice && (
+          <section className="break-inside-avoid border-t-2 border-black px-3 py-2" aria-label="Rate-wise tax summary">
+            <p className="mb-1 text-xs font-bold uppercase">Rate-wise tax summary</p>
+            <table className="w-full table-fixed border-collapse text-xs">
+              <thead>
+                <tr className="text-right">
+                  <th className={`${BOX} px-1.5 py-1 text-left`}>GST %</th>
+                  <th className={`${BOX} px-1.5 py-1`}>Taxable value</th>
+                  {intra ? <><th className={`${BOX} px-1.5 py-1`}>CGST</th><th className={`${BOX} px-1.5 py-1`}>SGST</th></> : <th className={`${BOX} px-1.5 py-1`}>IGST</th>}
+                  <th className={`${BOX} px-1.5 py-1`}>Total tax</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tax.byRate.map((row) => (
+                  <tr key={row.rate} className="text-right">
+                    <td className={`${BOX} px-1.5 py-1 text-left`}>{row.rate}%</td>
+                    <td className={`${BOX} px-1.5 py-1`}>{formatINR(row.taxable)}</td>
+                    {intra ? <><td className={`${BOX} px-1.5 py-1`}>{formatINR(row.cgst)}</td><td className={`${BOX} px-1.5 py-1`}>{formatINR(row.sgst)}</td></> : <td className={`${BOX} px-1.5 py-1`}>{formatINR(row.igst)}</td>}
+                    <td className={`${BOX} px-1.5 py-1`}>{formatINR(row.cgst + row.sgst + row.igst)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
 
         <section className="grid grid-cols-[1.15fr_1fr] break-inside-avoid border-t-2 border-black">
           <div className="border-r border-black">

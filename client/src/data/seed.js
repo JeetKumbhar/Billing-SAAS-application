@@ -34,7 +34,14 @@ const BILL_AGES = [
 ]
 // Typical quantity for each unit.
 // Demo GST values by category number: [HSN, rate]. Fictional demo configuration, not tax advice.
-export const DEMO_GST = { 1: ['2523', 18], 2: ['7214', 18], 3: ['2505', 5], 4: ['2517', 5], 5: ['6904', 5], 6: ['3214', 18] }
+// Illustrative demo GST settings, defined here explicitly for a few products only: name -> [HSN/SAC, rate %].
+// Every other product is deliberately "Not configured" and cannot be used on a GST invoice until the owner sets
+// its rate. These are NOT tax advice: the real HSN/SAC and rate must come from a qualified tax professional.
+export const ILLUSTRATIVE_GST = {
+  'UltraTech Cement': ['2523', 18], 'ACC Cement': ['2523', 18], 'Ambuja Cement': ['2523', 18], 'White Cement': ['2523', 18],
+  'TMT Bar 8mm': ['7214', 18], 'TMT Bar 10mm': ['7214', 18], 'TMT Bar 12mm': ['7214', 18],
+  'River Sand': ['2505', 5], 'M Sand': ['2505', 5], 'Plaster Sand': ['2505', 5], 'Red Bricks': ['6904', 5], 'Fly Ash Bricks': ['6904', 5],
+}
 // Fictional customers with GST details: customer number -> [GSTIN, state code]. Others have none.
 const CUSTOMER_GST = { 1: ['', '27'], 2: ['27ABCDE1234F1Z5', '27'], 3: ['29ABCDE1234F1Z3', '29'] }
 
@@ -47,7 +54,7 @@ export function createSeed(today = new Date()) {
   const products = PRODUCTS.map(([name, category, unit, rate], i) => ({
     id: id('prd', i + 1), name, categoryId: id('cat', category), unit,
     ratePaise: toPaise(rate), description: '', active: true,
-    hsn: DEMO_GST[category][0], gstRate: DEMO_GST[category][1],
+    hsn: ILLUSTRATIVE_GST[name]?.[0] ?? '', gstRate: ILLUSTRATIVE_GST[name]?.[1] ?? null,
     image: { src: `/demo-products/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.webp`, name: `${name} (demo image)` },
   }))
   const customers = CUSTOMERS.map(([name, address], i) => ({

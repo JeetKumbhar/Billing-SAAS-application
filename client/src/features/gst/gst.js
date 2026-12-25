@@ -14,7 +14,18 @@ export const STATES = [
   ['33', 'Tamil Nadu'], ['34', 'Puducherry'], ['35', 'Andaman and Nicobar Islands'], ['36', 'Telangana'],
   ['37', 'Andhra Pradesh'], ['38', 'Ladakh'],
 ]
-export const GST_RATES = [0, 3, 5, 12, 18, 28]
+// Convenient suggestions only. They never decide a product's rate: the owner enters and verifies it.
+export const GST_RATE_SUGGESTIONS = [0, 0.25, 3, 5, 12, 18, 28]
+
+// A rate is any number from 0 to 100 with up to 2 decimals.
+export function gstRateError(text) {
+  const value = String(text ?? '').trim()
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value) || Number(value) > 100) return 'Enter a GST rate from 0 to 100 (up to 2 decimals).'
+  return null
+}
+
+// Why a bill line cannot be on a GST invoice, or null when it can. A missing rate is never treated as 0% or 18%.
+export const gstLineProblem = (line) => (line.gstRate == null ? `GST rate not set for ${line.name}. Set it on the Products page, or choose Non-GST Invoice.` : null)
 
 export const stateName = (code) => STATES.find(([c]) => c === code)?.[1] ?? ''
 const clean = (value) => String(value ?? '').trim().replace(/\s+/g, ' ')

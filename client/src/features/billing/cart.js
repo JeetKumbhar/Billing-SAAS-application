@@ -1,8 +1,8 @@
 // Cart and bill-saving rules. Cart quantities are kept as typed text.
-import { billTotal } from '../../lib/billing.js'
+import { billTaxBreakup, billTotal, lineTax, lineTotal } from '../../lib/billing.js'
 import { toISODate } from '../../lib/dates.js'
 import { toPaise } from '../../lib/money.js'
-import { buildGstSnapshot, gstEnabled, gstinError } from '../gst/gst.js'
+import { buildGstSnapshot, gstEnabled, gstLineProblem, gstinError } from '../gst/gst.js'
 import { queueInvoiceDocument } from '../messages/invoiceDelivery.js'
 import { saveCustomer } from '../customers/customers.js'
 import { applySale, stockShortages } from '../inventory/inventory.js'
@@ -85,7 +85,7 @@ export function nextBillNumber({ business, bills }) {
 
 // Saves the bill, its payment and any new customer together, or nothing at all.
 // requestId identifies one bill draft, so submitting the same draft twice cannot deduct stock twice.
-export function saveBill(data, { customer, lines, date, paid, method, requestId, placeOfSupply = '', invoiceType, transportName = '', paymentDueDate = '' }, today = new Date()) {
+export function saveBill(data, { customer, lines, date, paid, method, requestId, placeOfSupply = '', invoiceType, transportName = '', paymentDueDate = '', challanNo = '', vehicleNo = '' }, today = new Date()) {
   const errors = {}
   const sellable = new Set(sellableProducts(data).map((p) => p.id))
 
@@ -111,6 +111,16 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId,
   if (transport.length > 60) errors.transportName = 'Keep the transport name under 60 characters.'
   const dueDate = String(paymentDueDate ?? '').trim()
   if (dueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || (date && dueDate < date))) errors.paymentDueDate = 'Choose a due date on or after the bill date.'
+  if (gstOn) {
+    const missing = Object.fromEntries(lines.map((line) => [line.productId, gstLineProblem(line)]).filter(([, problem]) => problem))
+    if (Object.keys(missing).length) {
+      errors.gstRates = missing
+      errors.lines = errors.lines ?? 'Some products have no GST rate. Set it on the Products page, or choose Non-GST Invoice.'
+    }
+  }
+  const headerChallan = String(challanNo).trim()
+  const headerVehicle = String(vehicleNo).trim()
+  if (headerChallan.length > LINE_DETAIL_MAX || headerVehicle.length > LINE_DETAIL_MAX) errors.transportName = errors.transportName ?? `Keep challan and vehicle numbers under ${LINE_DETAIL_MAX} characters.`
   if (gstOn && gstinError(data.business.gst.gstin)) errors.lines = errors.lines ?? 'Complete the GST profile in Settings first.'
   const total = cartTotal(lines, gstOn)
   const paidPaise = parsePaid(paid)
@@ -131,11 +141,20 @@ export function saveBill(data, { customer, lines, date, paid, method, requestId,
 
   const number = nextBillNumber(data)
   const billCustomer = next.customers.find((c) => c.id === customerId)
+  const gstSnapshot = gstOn ? buildGstSnapshot(next, billCustomer, placeOfSupply) : null
+  // On a GST bill every line also keeps its own taxable value and tax split, so the saved invoice never depends
+  // on recalculating from today's rules.
+  const items = cartItems(lines, gstOn).map((item) => {
+    if (!gstOn) return item
+    const split = billTaxBreakup([item], gstSnapshot.supply)
+    return { ...item, taxablePaise: lineTotal(item), taxPaise: lineTax(item), cgstPaise: split.cgst, sgstPaise: split.sgst, igstPaise: split.igst, lineTotalPaise: lineTotal(item) + lineTax(item) }
+  })
   const bill = {
-    id: `bill-${number}`, number, date, customerId, invoiceType: type, items: cartItems(lines, gstOn),
+    id: `bill-${number}`, number, date, customerId, invoiceType: type, items,
+    ...(headerChallan ? { challanNo: headerChallan } : {}), ...(headerVehicle ? { vehicleNo: headerVehicle } : {}),
     ...(transport ? { transportName: transport } : {}), ...(dueDate ? { paymentDueDate: dueDate } : {}),
     seller: sellerSnapshot(data.business),
-    ...(gstOn ? { gst: buildGstSnapshot(next, billCustomer, placeOfSupply) } : {}),
+    ...(gstOn ? { gst: gstSnapshot } : {}),
     ...(requestId ? { requestId } : {}),
   }
   const payments = paidPaise > 0

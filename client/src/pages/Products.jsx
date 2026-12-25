@@ -37,7 +37,7 @@ export default function Products() {
   })
 
   const columns = [
-    { key: 'name', header: 'Product', render: (p) => <span className="flex items-center gap-3"><ProductImage product={p} /><span>{p.name}</span></span> },
+    { key: 'name', header: 'Product', render: (p) => <span className="flex items-center gap-3"><ProductImage product={p} /><span><span className="block">{p.name}</span><span className="block text-xs text-slate-500">{p.gstRate == null ? 'GST not configured' : `GST ${p.gstRate}%`}</span></span></span> },
     {
       key: 'category',
       header: 'Category',

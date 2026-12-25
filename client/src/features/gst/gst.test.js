@@ -58,7 +58,11 @@ describe('validation', () => {
     expect(edit({ hsn: '2523', gstRate: '18' }).data.products[0].gstRate).toBe(18)
     expect(edit({ hsn: '', gstRate: '' }).data.products[0].gstRate).toBe(null)
     expect(Boolean(edit({ hsn: '12' }).errors.hsn)).toBe(true)
-    expect(Boolean(edit({ gstRate: '7' }).errors.gstRate)).toBe(true)
+    expect(edit({ gstRate: '7' }).data.products[0].gstRate).toBe(7)
+    expect(edit({ gstRate: '2.5' }).data.products[0].gstRate).toBe(2.5)
+    expect(Boolean(edit({ gstRate: '101' }).errors.gstRate)).toBe(true)
+    expect(Boolean(edit({ gstRate: '-1' }).errors.gstRate)).toBe(true)
+    expect(Boolean(edit({ gstRate: 'abc' }).errors.gstRate)).toBe(true)
   })
 })
 
@@ -125,12 +129,11 @@ describe('billing in GST mode', () => {
     expect(saved.totalPaise).toBe(Math.round(420000 * 1.18))
     expect(saved.gst.businessGstin).toBe('27ABCDE1234F1Z5')
   })
-  it('a missing product rate bills at 0%', () => {
+  it('a product with no GST rate cannot be billed on a GST invoice', () => {
     const data = gstOn()
-    const p = data.products[0]
-    const noRate = { ...data, products: data.products.map((x) => (x.id === p.id ? { ...x, gstRate: null, hsn: '' } : x)) }
-    const { bill } = saveBill(noRate, input(noRate, p.name, 1), TODAY)
-    expect(bill.items[0].gstRate).toBe(0)
+    const p = data.products.find((x) => x.gstRate == null)
+    const result = saveBill(data, input(data, p.name, 1, { invoiceType: 'GST' }), TODAY)
+    expect(Boolean(result.errors.gstRates[p.id])).toBe(true)
   })
   it('blocks GST billing when the profile GSTIN is invalid', () => {
     const data = gstOn()

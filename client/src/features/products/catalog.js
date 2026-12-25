@@ -1,6 +1,6 @@
 // Product and category rules. Each change returns { data } or { errors }, never mutating input.
 import { toPaise } from '../../lib/money.js'
-import { GST_RATES, hsnError } from '../gst/gst.js'
+import { gstRateError, hsnError } from '../gst/gst.js'
 import { appendMovement, quantityError, round3 } from '../inventory/inventory.js'
 import { validateImageMeta } from './productImage.js'
 
@@ -69,7 +69,7 @@ export function saveProduct(data, input, now = new Date()) {
   const hsn = clean(input.hsn)
   if (hsn && hsnError(hsn)) errors.hsn = hsnError(hsn)
   const rateText = clean(input.gstRate)
-  if (rateText && !GST_RATES.includes(Number(rateText))) errors.gstRate = 'Choose a GST rate from the list.'
+  if (rateText && gstRateError(rateText)) errors.gstRate = gstRateError(rateText)
   const imageError = 'image' in input ? validateImageMeta(input.image) : null
   if (imageError) errors.image = imageError
   if (Object.keys(errors).length) return { errors }

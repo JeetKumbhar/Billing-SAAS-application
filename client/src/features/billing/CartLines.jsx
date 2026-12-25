@@ -2,6 +2,7 @@ import { LuTrash2 } from 'react-icons/lu'
 import Field from '../../components/Field.jsx'
 import { lineTotal } from '../../lib/billing.js'
 import { formatINR } from '../../lib/money.js'
+import { lineTax } from '../../lib/billing.js'
 import { appliedRate, isOverridden, lineDetailError, qtyError, rateError } from './cart.js'
 
 export default function CartLines({ lines, gstOn = false, shortages = {}, onQty, onRate, onResetRate, onField = () => {}, onRemove }) {
@@ -38,7 +39,9 @@ export default function CartLines({ lines, gstOn = false, shortages = {}, onQty,
               </div>
               {lineDetailError(line) && <p role="alert" className="mt-1 text-xs text-red-600">{lineDetailError(line)}</p>}
             </details>
-            {gstOn && <p className="mt-1 text-xs text-slate-500">{line.gstRate == null ? 'No GST rate set: billed at 0%' : `GST ${line.gstRate}%`}{line.hsn ? ` · HSN ${line.hsn}` : ''}</p>}
+            {gstOn && (line.gstRate == null
+              ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">GST rate not set for this product. Set it on the Products page, or choose Non-GST Invoice.</p>
+              : <p className="mt-1 text-xs text-slate-500">GST {line.gstRate}%{qError || rError ? '' : ` · tax ${formatINR(lineTax({ ratePaise: appliedRate(line), qty: Number(line.qty), gstRate: line.gstRate }))}`}{line.hsn ? ` · HSN ${line.hsn}` : ' · HSN not set'}</p>)}
             {stockProblem && <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{stockProblem} Reduce the quantity.</p>}
             {custom && (
               <p className="mt-1 flex items-center gap-2 text-xs">

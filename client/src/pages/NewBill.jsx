@@ -22,7 +22,7 @@ import { formatINR } from '../lib/money.js'
 
 const newRequestId = () => `req-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 // A business that defaults to GST invoices preselects that type. Otherwise the owner must choose one for each bill.
-const blank = (data) => ({ requestId: newRequestId(), invoiceType: data.business.gst?.enabled ? 'GST' : '', transportName: '', paymentDueDate: '', placeOfSupply: '', customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
+const blank = (data) => ({ requestId: newRequestId(), invoiceType: data.business.gst?.enabled ? 'GST' : '', transportName: '', challanNo: '', vehicleNo: '', paymentDueDate: '', placeOfSupply: '', customer: null, lines: [], date: toISODate(new Date()), paid: '', method: 'Cash' })
 
 function Row({ label, value, strong }) {
   return (
@@ -94,9 +94,11 @@ export default function NewBill() {
           <Field label="Bill date" type="date" max={toISODate(new Date())} value={draft.date} error={errors.date} onChange={(e) => change({ date: e.target.value })} />
         </div>
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-semibold text-brand-600">Transport and payment due date (optional)</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-brand-600">Transport, challan, vehicle and due date (optional)</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <Field label="Transport name" value={draft.transportName} error={errors.transportName} onChange={(e) => change({ transportName: e.target.value })} />
+            <Field label="Challan number" value={draft.challanNo} onChange={(e) => change({ challanNo: e.target.value })} />
+            <Field label="Vehicle number" value={draft.vehicleNo} onChange={(e) => change({ vehicleNo: e.target.value })} />
             <Field label="Payment due date" type="date" min={draft.date} value={draft.paymentDueDate} error={errors.paymentDueDate} onChange={(e) => change({ paymentDueDate: e.target.value })} />
           </div>
         </details>
