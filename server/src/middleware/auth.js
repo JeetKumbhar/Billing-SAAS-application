@@ -57,3 +57,9 @@ export const requireContext = (req, _res, next) => (req.ctx ? next() : next(erro
 export const requireRole = (...roles) => (req, _res, next) => (roles.includes(req.ctx?.role) ? next() : next(errors.forbidden()))
 
 export const requirePermission = (key) => (req, _res, next) => (hasPermission(req.ctx, key) ? next() : next(errors.forbidden()))
+
+// A user who still has a temporary password may only use the /auth routes until they change it.
+export function requirePasswordChanged(req, _res, next) {
+  if (req.auth?.user?.mustChangePassword) return next(errors.passwordChangeRequired())
+  next()
+}

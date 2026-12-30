@@ -2,9 +2,10 @@ import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
 import { pinoHttp } from 'pino-http'
-import { authenticate, requireAuth, tenantContext } from './middleware/auth.js'
+import { authenticate, requireAuth, requirePasswordChanged, tenantContext } from './middleware/auth.js'
 import { errorHandler, notFoundHandler, rejectClientBusinessId, requestId, requireCustomHeader } from './middleware/core.js'
 import { createSessionMiddleware } from './middleware/session.js'
+import { createAdminRouter } from './modules/admin/admin.routes.js'
 import { createAuthRouter } from './modules/auth/auth.routes.js'
 import { createAuthService } from './modules/auth/auth.service.js'
 
@@ -66,6 +67,7 @@ export function createApp(deps, hooks = {}) {
   admin.use('/auth', createAuthRouter(full, 'admin'))
   const adminProtected = express.Router()
   adminProtected.use(requireAuth)
+  adminProtected.use(createAdminRouter(full))
   hooks.registerAdminRoutes?.(adminProtected)
   admin.use(adminProtected)
   api.use('/admin', admin)
@@ -76,7 +78,7 @@ export function createApp(deps, hooks = {}) {
   business.use(authenticate(deps, 'business'))
   business.use('/auth', createAuthRouter(full, 'business'))
   const tenant = express.Router()
-  tenant.use(requireAuth, rejectClientBusinessId, tenantContext(deps))
+  tenant.use(requireAuth, rejectClientBusinessId, tenantContext(deps), requirePasswordChanged)
   hooks.registerBusinessRoutes?.(tenant)
   business.use(tenant)
   api.use(business)

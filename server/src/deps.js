@@ -6,6 +6,7 @@ import { businessRepository } from './modules/businesses/business.repository.js'
 import { membershipRepository } from './modules/memberships/membership.repository.js'
 import { userRepository } from './modules/users/user.repository.js'
 import { pingDb } from './db/connection.js'
+import { mongoUnitOfWork } from './db/uow.js'
 
 // Wires the real (MongoDB-backed) dependencies. Call after connectDb().
 export function buildDeps(config, logger) {
@@ -27,6 +28,7 @@ export function buildDeps(config, logger) {
     hasher: createHasher(config.security.argon2),
     clock: { now: () => Date.now() },
     sessionStores: { business: store('business'), admin: store('admin') },
+    uow: mongoUnitOfWork,
     ping: pingDb,
   }
 }

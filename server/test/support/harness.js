@@ -21,17 +21,19 @@ export function baseEnv(over = {}) {
 }
 
 export async function createHarness({ envOver, hooks } = {}) {
+  const time = { t: Date.now() }
   const config = loadConfig(baseEnv(envOver))
-  const repos = createMemoryRepos()
+  const repos = createMemoryRepos({ now: () => time.t })
   const hasher = createHasher({ memoryCost: 1024, timeCost: 2, parallelism: 1 })
   const logLines = []
   const logger = createLogger({ level: 'info', stream: { write: (line) => logLines.push(line) } })
-  const time = { t: Date.now() }
+
   const clock = { now: () => time.t }
   const deps = {
     config, logger, ...repos, hasher, clock,
     sessionStores: { business: new session.MemoryStore(), admin: new session.MemoryStore() },
     ping: async () => {},
+    uow: repos.uow,
   }
   const app = createApp(deps, hooks)
   const passwordHash = await hasher.hash(PASSWORD)
@@ -39,7 +41,7 @@ export async function createHarness({ envOver, hooks } = {}) {
   const make = {
     business(over = {}) { const b = { id: newId(), name: 'Demo Traders', slug: 'demo', status: 'ACTIVE', timezone: 'Asia/Kolkata', ...over }; repos.state.businesses.push(b); return b },
     user(over = {}) { const u = { id: newId(), name: 'Demo User', email: `u${repos.state.users.length}@demo.invalid`, passwordHash, platformRole: 'NONE', status: 'ACTIVE', sessionVersion: 0, failedLogins: 0, lockedUntil: null, mustChangePassword: false, ...over }; repos.state.users.push(u); return u },
-    membership(user, business, over = {}) { const m = { id: newId(), userId: user.id, businessId: business.id, role: 'OWNER', isPrimaryOwner: true, status: 'ACTIVE', permissions: {}, ...over }; repos.state.memberships.push(m); return m },
+    membership(user, business, over = {}) { const m = { id: newId(), userId: user.id, businessId: business.id, role: 'OWNER', isPrimaryOwner: true, status: 'ACTIVE', permissions: {}, history: [], ...over }; repos.state.memberships.push(m); return m },
   }
   const agent = () => request.agent(app)
   const post = (a, url, body) => a.post(url).set(HDR).send(body)
