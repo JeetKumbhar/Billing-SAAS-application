@@ -1,0 +1,22 @@
+export class AppError extends Error {
+  constructor(status, code, message, fields) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.fields = fields
+  }
+}
+
+export const errors = {
+  validation: (fields, message = 'Please correct the highlighted fields.') => new AppError(400, 'VALIDATION_FAILED', message, fields),
+  unauthenticated: () => new AppError(401, 'UNAUTHENTICATED', 'Please sign in to continue.'),
+  invalidCredentials: () => new AppError(401, 'INVALID_CREDENTIALS', 'The details you entered are not correct.'),
+  locked: () => new AppError(429, 'ACCOUNT_LOCKED', 'Too many failed attempts. Please try again later.'),
+  disabled: () => new AppError(403, 'ACCOUNT_DISABLED', 'This account has been disabled. Contact your administrator.'),
+  forbidden: (message = 'You do not have permission to do this.') => new AppError(403, 'FORBIDDEN', message),
+  suspended: () => new AppError(403, 'ACCOUNT_SUSPENDED', 'This business account is not active. Contact support.'),
+  notFound: (message = 'Not found.') => new AppError(404, 'NOT_FOUND', message),
+  csrf: () => new AppError(403, 'CSRF_REJECTED', 'Request rejected.'),
+  businessNotSelected: () => new AppError(409, 'BUSINESS_NOT_SELECTED', 'Choose a business to continue.'),
+  noBusiness: () => new AppError(403, 'NO_ACTIVE_BUSINESS', 'No active business is linked to this account.'),
+}

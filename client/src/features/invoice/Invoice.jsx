@@ -19,7 +19,7 @@ const columnsFor = (gstInvoice) => (gstInvoice
 
 function DetailLine({ label, value }) {
   return (
-    <p className="flex min-h-7 items-end gap-2 wrap-break-word">
+    <p className="flex min-h-7 items-end gap-2 break-words">
       <span className="shrink-0 font-bold">{label}</span>
       <span className="min-w-0 flex-1 border-b border-dotted border-black pb-0.5">{value || '\u00a0'}</span>
     </p>
@@ -28,7 +28,7 @@ function DetailLine({ label, value }) {
 
 function TotalRow({ label, value, strong }) {
   return (
-    <div className={`flex items-center justify-between gap-3 border-b border-black px-3 py-2 last:border-b-0 ${strong ? 'text-base font-bold' : ''}`}>
+    <div className={`flex items-center justify-between gap-3 border-b border-black px-3 py-2 print:py-0.5 last:border-b-0 ${strong ? 'text-base font-bold' : ''}`}>
       <span>{label}</span>
       <span className="whitespace-nowrap">{value}</span>
     </div>
@@ -47,8 +47,8 @@ export default function Invoice({ business, bill }) {
   const gstin = gstInvoice ? gst.businessGstin : ''
 
   return (
-    <div className="overflow-x-auto">
-      <article className="invoice mx-auto min-w-176 max-w-[210mm] border-2 border-black bg-white text-sm leading-snug text-black [box-decoration-break:clone]" aria-label={heading}>
+    <div className="invoice-wrap overflow-x-auto">
+      <article className="invoice mx-auto min-w-[44rem] max-w-[210mm] border-2 border-black bg-white text-sm leading-snug text-black [box-decoration-break:clone]" aria-label={heading}>
         <header className="border-b-2 border-black">
           <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-3 pt-2 font-bold">
             <p>{seller.proprietor && `Pro. ${seller.proprietor}`}</p>
@@ -61,7 +61,7 @@ export default function Invoice({ business, bill }) {
           <div className="flex items-center justify-center gap-4 px-3 py-2">
             {business.logo ? <img src={business.logo} alt="" className="size-20 shrink-0 object-contain" /> : <div aria-hidden className="size-20 shrink-0 border border-dashed border-black" />}
             <div className="min-w-0 text-center">
-              <h2 className="wrap-break-word text-4xl font-black uppercase tracking-wide">{seller.name}</h2>
+              <h2 className="break-words text-4xl font-black uppercase tracking-wide">{seller.name}</h2>
               {seller.invoiceTagline && <p className="text-lg font-bold uppercase">{seller.invoiceTagline}</p>}
             </div>
           </div>
@@ -92,11 +92,11 @@ export default function Invoice({ business, bill }) {
           <tbody>
             {bill.items.map((item, index) => (
               <tr key={index} className="break-inside-avoid align-top">
-                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.challanNo || bill.challanNo}</td>
-                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.vehicleNo || bill.vehicleNo}</td>
-                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{gstInvoice ? item.hsn : ''}</td>
-                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.name}</td>
-                <td className={`${BOX} wrap-break-word px-1.5 py-2`}>{item.size}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.challanNo || bill.challanNo}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.vehicleNo || bill.vehicleNo}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{gstInvoice ? item.hsn : ''}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.name}</td>
+                <td className={`${BOX} break-words px-1.5 py-2`}>{item.size}</td>
                 <td className={`${BOX} px-1.5 py-2 text-right`}>{item.qty} {item.unit}</td>
                 <td className={`${BOX} whitespace-nowrap px-1.5 py-2 text-right`}>{formatINR(item.ratePaise)}</td>
                 {gstInvoice && <td className={`${BOX} px-1.5 py-2 text-right`}>{item.gstRate ?? 0}%</td>}
@@ -134,10 +134,10 @@ export default function Invoice({ business, bill }) {
 
         <section className="grid grid-cols-[1.15fr_1fr] break-inside-avoid border-t-2 border-black">
           <div className="border-r border-black">
-            {gstin && <p className="border-b border-black px-3 py-2">GST NO. <strong>{gstin}</strong></p>}
-            {seller.pan && <p className="border-b border-black px-3 py-2">PAN NO. <strong>{seller.pan}</strong></p>}
-            {gstInvoice && <p className="border-b border-black px-3 py-2">Reverse Charge: <strong>No</strong></p>}
-            <p className="px-3 py-2">Total Amount (words):- <strong>{amountInWords(bill.totalPaise)}</strong></p>
+            {gstin && <p className="border-b border-black px-3 py-2 print:py-0.5">GST NO. <strong>{gstin}</strong></p>}
+            {seller.pan && <p className="border-b border-black px-3 py-2 print:py-0.5">PAN NO. <strong>{seller.pan}</strong></p>}
+            {gstInvoice && <p className="border-b border-black px-3 py-2 print:py-0.5">Reverse Charge: <strong>No</strong></p>}
+            <p className="px-3 py-2 print:py-0.5">Total Amount (words):- <strong>{amountInWords(bill.totalPaise)}</strong></p>
           </div>
           <div>
             <TotalRow label="Basic Total Rs" value={formatINR(tax.taxable)} />
@@ -162,7 +162,7 @@ export default function Invoice({ business, bill }) {
             )}
             {seller.notes && <p className="pt-1">{seller.notes}</p>}
           </div>
-          <div className="flex min-h-32 flex-col justify-between p-3">
+          <div className="flex min-h-20 flex-col justify-between p-3">
             <p className="text-base">For <strong className="uppercase">{seller.name}</strong></p>
             <p className="text-right font-bold">PROPRIETOR</p>
           </div>

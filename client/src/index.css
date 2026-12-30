@@ -29,14 +29,31 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
   body {
     background: white;
   }
+  html,
+  body {
+    width: auto !important;
+    overflow: visible !important;
+  }
+  .invoice-wrap {
+    overflow: visible !important;
+    width: 100% !important;
+  }
   .invoice {
-    max-width: none;
-    border: 0;
-    padding: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box;
     box-shadow: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .no-print {
     display: none !important;

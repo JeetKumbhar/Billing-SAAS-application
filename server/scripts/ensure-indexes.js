@@ -1,0 +1,18 @@
+import mongoose from 'mongoose'
+import { loadConfig } from '../src/config/env.js'
+import { connectDb, disconnectDb } from '../src/db/connection.js'
+import { createLogger } from '../src/lib/logger.js'
+import { AuditLog } from '../src/modules/audit/audit.model.js'
+import { Business } from '../src/modules/businesses/business.model.js'
+import { Membership } from '../src/modules/memberships/membership.model.js'
+import { User } from '../src/modules/users/user.model.js'
+
+const logger = createLogger({ level: 'info' })
+const config = loadConfig()
+await connectDb(config.mongoUri, logger)
+for (const model of [User, Business, Membership, AuditLog]) {
+  await model.syncIndexes()
+  logger.info({ collection: model.collection.name }, 'indexes synced')
+}
+await disconnectDb()
+void mongoose

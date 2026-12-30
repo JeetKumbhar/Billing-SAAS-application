@@ -1,14 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { LuPrinter } from 'react-icons/lu'
+import { LuDownload, LuPrinter } from 'react-icons/lu'
 import Button from '../components/Button.jsx'
 import Card from '../components/Card.jsx'
 import Table from '../components/Table.jsx'
 import { EmptyState } from '../components/states.jsx'
 import { selectBills } from '../data/selectors.js'
+import { useToast } from '../components/toastContext.js'
 import { useDemoData } from '../data/store.js'
 import { eventsForBill } from '../features/messages/invoiceDelivery.js'
 import Invoice from '../features/invoice/Invoice.jsx'
+import { downloadInvoicePdf, invoicePdfName } from '../features/invoice/pdfFile.js'
 import { formatDate } from '../lib/dates.js'
 import { formatINR } from '../lib/money.js'
 
@@ -21,6 +23,7 @@ const PAYMENT_COLUMNS = [
 export default function BillDetail() {
   const { billId } = useParams()
   const data = useDemoData()
+  const showToast = useToast()
   const bill = selectBills(data).find((b) => b.id === billId)
   const number = bill?.number
   const gstBill = (bill?.invoiceType ?? (bill?.gst ? 'GST' : 'NON_GST')) === 'GST'
@@ -32,6 +35,23 @@ export default function BillDetail() {
     document.title = `${gstBill ? 'Tax Invoice' : 'Invoice'} ${number}`
     return () => { document.title = previous }
   }, [number, gstBill])
+
+  // Save PDF downloads a PDF file directly, named customer-name-date.
+  const [saving, setSaving] = useState(false)
+  const savePdf = async () => {
+    const element = document.querySelector('.invoice')
+    if (!element || saving) return
+    setSaving(true)
+    try {
+      const fileName = invoicePdfName(bill.customer?.name, bill.date)
+      await downloadInvoicePdf(element, fileName)
+      showToast(`Saved ${fileName}`)
+    } catch {
+      showToast('Could not create the PDF. Use Print and choose "Save as PDF" instead.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const back = <Link to="/bills" className="text-sm font-semibold text-brand-600">Back to Bills</Link>
   if (!bill) return <EmptyState title="Bill not found" action={back} />
@@ -45,7 +65,8 @@ export default function BillDetail() {
         {back}
         <span className="flex items-center gap-3">
           {bill.customer && <Link to={`/customers/${bill.customerId}`} className="text-sm font-semibold text-brand-600">Customer and payments</Link>}
-          <Button onClick={() => window.print()}><LuPrinter aria-hidden />Print / Save as PDF</Button>
+          <Button variant="secondary" onClick={() => window.print()}><LuPrinter aria-hidden />Print</Button>
+          <Button onClick={savePdf} disabled={saving}><LuDownload aria-hidden />{saving ? 'Saving…' : 'Save PDF'}</Button>
         </span>
       </div>
       <Card className="no-print mx-auto mb-4 max-w-[210mm]">
