@@ -1,5 +1,6 @@
 import { flattenPermissions } from '../../lib/permissions.js'
 import { Membership } from './membership.model.js'
+import { trustFilter } from '../../lib/trust.js'
 
 const isId = (id) => /^[a-f\d]{24}$/i.test(String(id))
 const toM = (doc) => {
@@ -25,14 +26,14 @@ export const membershipRepository = {
     return toM(await q(Membership.findOne({ businessId, isPrimaryOwner: true, status: 'ACTIVE' }), opts))
   },
   async findManyByIds(ids, opts) {
-    return (await q(Membership.find({ _id: { $in: ids } }), opts)).map(toM)
+    return (await q(Membership.find(trustFilter({ _id: { $in: ids } })), opts)).map(toM)
   },
   // OWNER memberships (any status except REMOVED) for the given users, for the Admin owner views.
   async findOwnerMembershipsByUsers(userIds, opts) {
-    return (await q(Membership.find({ userId: { $in: userIds }, role: 'OWNER', status: { $ne: 'REMOVED' } }), opts)).map(toM)
+    return (await q(Membership.find(trustFilter({ userId: { $in: userIds }, role: 'OWNER', status: { $ne: 'REMOVED' } })), opts)).map(toM)
   },
   async ownerUserIds(opts) {
-    return (await q(Membership.distinct('userId', { role: 'OWNER', status: { $ne: 'REMOVED' } }), opts)).map(String)
+    return (await q(Membership.distinct('userId', trustFilter({ role: 'OWNER', status: { $ne: 'REMOVED' } })), opts)).map(String)
   },
   async countActiveStaff(businessId, opts) {
     return q(Membership.countDocuments({ businessId, role: 'STAFF', status: 'ACTIVE' }), opts)
@@ -48,7 +49,7 @@ export const membershipRepository = {
       await Membership.findOneAndUpdate(
         { _id: id, isPrimaryOwner: true, status: 'ACTIVE' },
         { $set: set, $push: { history: { action: `ownership.ended:${to}`, at: new Date(now), by, reason } } },
-        { new: true, ...sess(opts) },
+        { returnDocument: 'after', ...sess(opts) },
       ),
     )
   },
@@ -57,7 +58,7 @@ export const membershipRepository = {
       await Membership.findOneAndUpdate(
         { _id: id },
         { $set: { role: 'OWNER', isPrimaryOwner: true, status: 'ACTIVE', removedAt: null, joinedAt: new Date(now) }, $push: { history: { action: 'ownership.granted', at: new Date(now), by, reason } } },
-        { new: true, ...sess(opts) },
+        { returnDocument: 'after', ...sess(opts) },
       ),
     )
   },

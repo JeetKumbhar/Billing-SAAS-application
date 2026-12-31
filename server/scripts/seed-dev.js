@@ -5,6 +5,8 @@ import { createHasher } from '../src/lib/hasher.js'
 import { createLogger } from '../src/lib/logger.js'
 import { Business } from '../src/modules/businesses/business.model.js'
 import { Membership } from '../src/modules/memberships/membership.model.js'
+import { Plan } from '../src/modules/plans/plan.model.js'
+import { Subscription } from '../src/modules/subscriptions/subscription.model.js'
 import { User } from '../src/modules/users/user.model.js'
 
 const config = loadConfig()
@@ -22,5 +24,24 @@ await Membership.updateOne(
   { $setOnInsert: { role: 'OWNER', isPrimaryOwner: true, status: 'ACTIVE', joinedAt: new Date() } },
   { upsert: true },
 )
-console.log('Seeded fictional business "demo-traders" with owner owner@demo.invalid')
+const membership = await Membership.findOne({ userId: owner._id, businessId: business._id })
+if (!business.primaryOwnerMembershipId) await Business.updateOne({ _id: business._id }, { $set: { primaryOwnerMembershipId: membership._id } })
+
+// A dev plan and a one-year subscription so the demo business is not read-only. Skipped if one already exists.
+const DAY = 86_400_000
+let plan = await Plan.findOne({ code: 'dev-standard', version: 1 })
+plan ??= await Plan.create({
+  code: 'dev-standard', version: 1, name: 'Dev Standard (fictional)', status: 'ACTIVE', priceMinor: 0, interval: 'YEAR',
+  limits: { maxProducts: 500, maxStaff: 5, maxBillsPerMonth: null, maxImageStorageMb: 200 },
+  features: { inventory: true, gst: true, productImages: true, reports: true, whatsapp: false },
+})
+if (!(await Subscription.exists({ businessId: business._id }))) {
+  const now = Date.now()
+  await Subscription.create({
+    businessId: business._id, status: 'ACTIVE', startsAt: new Date(now), expiresAt: new Date(now + 365 * DAY), graceUntil: new Date(now + 372 * DAY),
+    planSnapshot: { planId: plan._id, code: plan.code, version: plan.version, name: plan.name, priceMinor: plan.priceMinor, interval: plan.interval, limits: plan.limits, features: plan.features },
+    history: [{ event: 'seed', at: new Date(now) }],
+  })
+}
+console.log('Seeded fictional business "demo-traders" with owner owner@demo.invalid and a one-year dev subscription')
 await disconnectDb()

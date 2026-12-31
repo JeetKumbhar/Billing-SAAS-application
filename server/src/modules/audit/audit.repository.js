@@ -1,5 +1,6 @@
 import { AuditLog } from './audit.model.js'
 import { auditFilter } from './audit.queries.js'
+import { trustFilter } from '../../lib/trust.js'
 
 const toA = (d) => {
   if (!d) return null
@@ -17,7 +18,7 @@ export const auditRepository = {
     await AuditLog.create([entry], opts?.session ? { session: opts.session } : {})
   },
   async list({ page, pageSize, ...criteria }) {
-    const filter = auditFilter(criteria)
+    const filter = trustFilter(auditFilter(criteria))
     const [items, total] = await Promise.all([
       AuditLog.find(filter).sort({ at: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
       AuditLog.countDocuments(filter),

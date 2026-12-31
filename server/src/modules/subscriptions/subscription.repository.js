@@ -1,5 +1,6 @@
 import { Subscription } from './subscription.model.js'
 import { subscriptionFilter } from './subscription.queries.js'
+import { trustFilter } from '../../lib/trust.js'
 
 const toS = (doc) => {
   if (!doc) return null
@@ -13,7 +14,7 @@ export const subscriptionRepository = {
     return toS(await Subscription.findOne({ businessId }).session(opts?.session ?? null))
   },
   async findByBusinessIds(ids) {
-    return (await Subscription.find({ businessId: { $in: ids } })).map(toS)
+    return (await Subscription.find(trustFilter({ businessId: { $in: ids } }))).map(toS)
   },
   async create(data, opts) {
     const [doc] = await Subscription.create([data], sess(opts))
@@ -21,10 +22,10 @@ export const subscriptionRepository = {
   },
   // Optimistic update: applies only if `version` is unchanged, so two admins cannot overwrite each other.
   async apply(id, { expectedVersion, set = {}, push = {} }, opts) {
-    return toS(await Subscription.findOneAndUpdate({ _id: id, version: expectedVersion }, { $set: set, $push: push, $inc: { version: 1 } }, { new: true, ...sess(opts) }))
+    return toS(await Subscription.findOneAndUpdate({ _id: id, version: expectedVersion }, { $set: set, $push: push, $inc: { version: 1 } }, { returnDocument: 'after', ...sess(opts) }))
   },
   async list({ status, expiringWithinDays, now, page, pageSize }) {
-    const filter = subscriptionFilter({ status, expiringWithinDays, now })
+    const filter = trustFilter(subscriptionFilter({ status, expiringWithinDays, now }))
     const [items, total] = await Promise.all([
       Subscription.find(filter).sort({ expiresAt: 1, _id: 1 }).skip((page - 1) * pageSize).limit(pageSize),
       Subscription.countDocuments(filter),
@@ -32,9 +33,9 @@ export const subscriptionRepository = {
     return { items: items.map(toS), total }
   },
   async count({ status, expiringWithinDays, now } = {}) {
-    return Subscription.countDocuments(subscriptionFilter({ status, expiringWithinDays, now }))
+    return Subscription.countDocuments(trustFilter(subscriptionFilter({ status, expiringWithinDays, now })))
   },
   async findDueForExpiry(now, limit = 500) {
-    return (await Subscription.find({ status: { $in: ['TRIAL', 'ACTIVE'] }, expiresAt: { $lt: new Date(now) } }).limit(limit)).map(toS)
+    return (await Subscription.find(trustFilter({ status: { $in: ['TRIAL', 'ACTIVE'] }, expiresAt: { $lt: new Date(now) } })).limit(limit)).map(toS)
   },
 }

@@ -1,5 +1,6 @@
 import { Business } from './business.model.js'
 import { businessFilter, sortSpec } from './business.queries.js'
+import { trustFilter } from '../../lib/trust.js'
 
 const isId = (id) => /^[a-f\d]{24}$/i.test(String(id))
 const toB = (doc) => {
@@ -15,17 +16,17 @@ export const businessRepository = {
     return toB(await Business.findById(id).session(opts?.session ?? null))
   },
   async findManyByIds(ids, opts) {
-    return (await Business.find({ _id: { $in: ids } }).session(opts?.session ?? null)).map(toB)
+    return (await Business.find(trustFilter({ _id: { $in: ids } })).session(opts?.session ?? null)).map(toB)
   },
   async create(data, opts) {
     const [doc] = await Business.create([data], sess(opts))
     return toB(doc)
   },
   async update(id, patch, opts) {
-    return toB(await Business.findByIdAndUpdate(id, { $set: patch }, { new: true, ...sess(opts) }))
+    return toB(await Business.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after', ...sess(opts) }))
   },
   async list({ search, status, sort, order, page, pageSize }) {
-    const filter = businessFilter({ search, status })
+    const filter = trustFilter(businessFilter({ search, status }))
     const [items, total] = await Promise.all([
       Business.find(filter).sort(sortSpec(sort, order)).skip((page - 1) * pageSize).limit(pageSize),
       Business.countDocuments(filter),
@@ -43,12 +44,12 @@ export const businessRepository = {
       await Business.findOneAndUpdate(
         { _id: id, status: from },
         { $set: { status: to, statusReason: reason ?? null, ...(to === 'ARCHIVED' ? { archivedAt: new Date(now) } : {}) }, $push: { statusHistory: entry } },
-        { new: true, ...sess(opts) },
+        { returnDocument: 'after', ...sess(opts) },
       ),
     )
   },
   // Sets the primary owner pointer only if it still equals `expected` (null for a business without an owner).
   async setPrimaryOwner(id, { expected, membershipId }, opts) {
-    return toB(await Business.findOneAndUpdate({ _id: id, primaryOwnerMembershipId: expected ?? null }, { $set: { primaryOwnerMembershipId: membershipId } }, { new: true, ...sess(opts) }))
+    return toB(await Business.findOneAndUpdate({ _id: id, primaryOwnerMembershipId: expected ?? null }, { $set: { primaryOwnerMembershipId: membershipId } }, { returnDocument: 'after', ...sess(opts) }))
   },
 }

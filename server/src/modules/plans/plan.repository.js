@@ -1,4 +1,5 @@
 import { Plan } from './plan.model.js'
+import { trustFilter } from '../../lib/trust.js'
 
 const isId = (id) => /^[a-f\d]{24}$/i.test(String(id))
 const toP = (doc) => (doc ? { ...doc.toObject(), id: String(doc._id), _id: undefined } : null)
@@ -10,7 +11,7 @@ export const planRepository = {
     return toP(await Plan.findById(id).session(opts?.session ?? null))
   },
   async findManyByIds(ids) {
-    return (await Plan.find({ _id: { $in: ids } })).map(toP)
+    return (await Plan.find(trustFilter({ _id: { $in: ids } }))).map(toP)
   },
   async latestByCode(code, opts) {
     return toP(await Plan.findOne({ code }).sort({ version: -1 }).session(opts?.session ?? null))

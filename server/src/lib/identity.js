@@ -18,9 +18,24 @@ export function maskIdentifier({ type, value }) {
 }
 
 // Keeps enough of an address to spot patterns without storing the full IP.
+// IPv4 keeps the first three parts; IPv6 keeps the first four 16-bit groups (the network prefix).
+function expandIpv6(ip) {
+  const [head, tail] = ip.split('::')
+  const h = head ? head.split(':') : []
+  const t = tail === undefined ? [] : tail ? tail.split(':') : []
+  if (tail === undefined) return h.length === 8 ? h : null
+  const fill = 8 - h.length - t.length
+  return fill < 0 ? null : [...h, ...Array(fill).fill('0'), ...t]
+}
 export function truncateIp(ip) {
   if (!ip) return null
-  if (ip.includes(':')) return ip.replace(/^::ffff:/, '').split(':').slice(0, 4).join(':') + '::'
-  const parts = ip.split('.')
+  const clean = ip.replace(/^::ffff:/i, '')
+  if (clean.includes(':')) {
+    const groups = expandIpv6(clean)
+    if (!groups) return null
+    const prefix = groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '').toLowerCase()).join(':')
+    return `${prefix}::`
+  }
+  const parts = clean.split('.')
   return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}.0` : null
 }

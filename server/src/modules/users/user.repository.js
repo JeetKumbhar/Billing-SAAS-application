@@ -1,5 +1,6 @@
 import { User } from './user.model.js'
 import { sortSpec, userFilter } from '../businesses/business.queries.js'
+import { trustFilter } from '../../lib/trust.js'
 
 const isId = (id) => /^[a-f\d]{24}$/i.test(String(id))
 const toUser = (doc) => {
@@ -17,7 +18,7 @@ export const userRepository = {
     return toUser(await withHash(User.findById(id), opts))
   },
   async findManyByIds(ids, opts) {
-    return (await User.find({ _id: { $in: ids } }).session(opts?.session ?? null)).map(toUser)
+    return (await User.find(trustFilter({ _id: { $in: ids } })).session(opts?.session ?? null)).map(toUser)
   },
   async findByIdentifier({ type, value }, opts) {
     return toUser(await withHash(User.findOne({ [type]: value }), opts))
@@ -27,10 +28,10 @@ export const userRepository = {
     return toUser(await withHash(User.findById(doc._id), opts))
   },
   async update(id, patch, opts) {
-    return toUser(await withHash(User.findByIdAndUpdate(id, { $set: patch }, { new: true, runValidators: true, ...sess(opts) }), opts))
+    return toUser(await withHash(User.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after', runValidators: true, ...sess(opts) }), opts))
   },
   async list({ ids, search, status, sort, order, page, pageSize }) {
-    const filter = userFilter({ ids, search, status })
+    const filter = trustFilter(userFilter({ ids, search, status }))
     const [items, total] = await Promise.all([
       User.find(filter).sort(sortSpec(sort, order)).skip((page - 1) * pageSize).limit(pageSize),
       User.countDocuments(filter),
@@ -38,29 +39,29 @@ export const userRepository = {
     return { items: items.map(toUser), total }
   },
   async registerFailedLogin(id, { now, max, lockMs }) {
-    const updated = await withHash(User.findByIdAndUpdate(id, { $inc: { failedLogins: 1 } }, { new: true }))
+    const updated = await withHash(User.findByIdAndUpdate(id, { $inc: { failedLogins: 1 } }, { returnDocument: 'after' }))
     if (updated.failedLogins >= max) {
-      return toUser(await withHash(User.findByIdAndUpdate(id, { $set: { failedLogins: 0, lockedUntil: new Date(now + lockMs) } }, { new: true })))
+      return toUser(await withHash(User.findByIdAndUpdate(id, { $set: { failedLogins: 0, lockedUntil: new Date(now + lockMs) } }, { returnDocument: 'after' })))
     }
     return toUser(updated)
   },
   async markLoginSuccess(id, now) {
-    return toUser(await withHash(User.findByIdAndUpdate(id, { $set: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date(now) } }, { new: true })))
+    return toUser(await withHash(User.findByIdAndUpdate(id, { $set: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date(now) } }, { returnDocument: 'after' })))
   },
   // Changing the password also bumps sessionVersion (signs the user out everywhere) and clears any lock.
   async setPassword(id, passwordHash, { mustChange = false } = {}, opts) {
     return toUser(
       await withHash(
-        User.findByIdAndUpdate(id, { $set: { passwordHash, mustChangePassword: mustChange, failedLogins: 0, lockedUntil: null }, $inc: { sessionVersion: 1 } }, { new: true, ...sess(opts) }),
+        User.findByIdAndUpdate(id, { $set: { passwordHash, mustChangePassword: mustChange, failedLogins: 0, lockedUntil: null }, $inc: { sessionVersion: 1 } }, { returnDocument: 'after', ...sess(opts) }),
         opts,
       ),
     )
   },
   async setStatus(id, { status, reason, now }, opts) {
     const set = status === 'DISABLED' ? { status, disabledAt: new Date(now), disabledReason: reason ?? null } : { status, disabledAt: null, disabledReason: null }
-    return toUser(await withHash(User.findByIdAndUpdate(id, { $set: set, $inc: { sessionVersion: 1 } }, { new: true, ...sess(opts) }), opts))
+    return toUser(await withHash(User.findByIdAndUpdate(id, { $set: set, $inc: { sessionVersion: 1 } }, { returnDocument: 'after', ...sess(opts) }), opts))
   },
   async bumpSessionVersion(id, opts) {
-    return toUser(await withHash(User.findByIdAndUpdate(id, { $inc: { sessionVersion: 1 } }, { new: true, ...sess(opts) }), opts))
+    return toUser(await withHash(User.findByIdAndUpdate(id, { $inc: { sessionVersion: 1 } }, { returnDocument: 'after', ...sess(opts) }), opts))
   },
 }
