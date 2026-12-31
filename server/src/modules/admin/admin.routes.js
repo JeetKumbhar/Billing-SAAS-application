@@ -6,6 +6,7 @@ import {
   archiveBody, businessStatusBody, createBusinessBody, createOwnerBody, idParams, listBusinessesQuery, listOwnersQuery,
   ownerStatusBody, transferBody, updateBusinessBody, updateOwnerBody,
 } from './admin.schemas.js'
+import { createInsightsAdminRouter } from './admin.insights.routes.js'
 import { createSubscriptionAdminRouter } from './admin.subscriptions.routes.js'
 import { createAdminService } from './admin.service.js'
 
@@ -52,6 +53,9 @@ export function createAdminRouter(deps) {
 
   // ----- Plans and subscriptions -----
   router.use(createSubscriptionAdminRouter(deps))
+
+  // ----- Dashboard, usage and audit (read-only) -----
+  router.use(createInsightsAdminRouter(deps))
 
   // ----- Owners -----
   router.get('/owners', validate({ query: listOwnersQuery }), async (req, res) => res.json(await svc.listOwners(req.valid.query)))

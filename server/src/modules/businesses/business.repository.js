@@ -32,6 +32,10 @@ export const businessRepository = {
     ])
     return { items: items.map(toB), total }
   },
+  async countByStatus() {
+    const rows = await Business.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }])
+    return Object.fromEntries(rows.map((r) => [r._id, r.n]))
+  },
   // Moves status only if it is still `from` (guards against two admins acting at once). Returns null if it was not.
   async transitionStatus(id, { from, to, reason, by, now }, opts) {
     const entry = { from, to, at: new Date(now), by, reason: reason ?? null }

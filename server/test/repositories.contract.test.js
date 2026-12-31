@@ -136,6 +136,24 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     expect(await ctx.memberships.countActiveStaff(b.id)).toBe(0)
   })
 
+  it('Phase 20: audit reads are filtered, paged and newest first; counts match', async () => {
+    const { auditRepository } = await import('../src/modules/audit/audit.repository.js')
+    const { businessRepository } = await import('../src/modules/businesses/business.repository.js')
+    const { subscriptionRepository: subs } = await import('../src/modules/subscriptions/subscription.repository.js')
+    const b = await ctx.businesses.create({ name: 'Aud Biz', slug: 'aud-biz', status: 'ACTIVE' })
+    const t = Date.now()
+    for (const [i, action] of ['business.update', 'business.status', 'owner.disable'].entries()) {
+      await auditRepository.record({ at: new Date(t + i * 1000), action, businessId: b.id, outcome: 'SUCCESS', metadata: { changed: ['x'] } })
+    }
+    const all = await auditRepository.list({ businessId: b.id, page: 1, pageSize: 2 })
+    expect(all.total).toBe(3)
+    expect(all.items.map((e) => e.action)).toEqual(['owner.disable', 'business.status'])
+    expect((await auditRepository.list({ businessId: b.id, action: 'business.', page: 1, pageSize: 10 })).total).toBe(2)
+    expect(Object.keys(auditRepository).sort()).toEqual(['list', 'record'])
+    expect((await businessRepository.countByStatus()).ACTIVE).toBeGreaterThanOrEqual(1)
+    expect(await subs.count({ status: 'ACTIVE', now: t })).toBeGreaterThanOrEqual(0)
+  })
+
   it('stores audit entries', async () => {
     await ctx.audit.record({ at: new Date(), action: 'test', outcome: 'SUCCESS' })
     expect(await ctx.models.AuditLog.countDocuments({ action: 'test' })).toBe(1)

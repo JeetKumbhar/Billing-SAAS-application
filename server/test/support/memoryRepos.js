@@ -4,6 +4,7 @@
 import { Query } from 'mingo'
 import { businessFilter, userFilter } from '../../src/modules/businesses/business.queries.js'
 import { subscriptionFilter } from '../../src/modules/subscriptions/subscription.queries.js'
+import { auditFilter } from '../../src/modules/audit/audit.queries.js'
 
 let counter = 0
 export const newId = () => (++counter).toString(16).padStart(24, '0')
@@ -119,6 +120,11 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
       const all = sortBy(matches(businessFilter({ search, status }), state.businesses), sort, order)
       return { items: clone(page(all, p, pageSize)), total: all.length }
     },
+    async countByStatus() {
+      const out = {}
+      for (const b of state.businesses) out[b.status] = (out[b.status] ?? 0) + 1
+      return out
+    },
     async transitionStatus(id, { from, to, reason, by, now: t }) {
       const b = state.businesses.find((x) => x.id === id && x.status === from)
       if (!b) return null
@@ -134,7 +140,13 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
     },
   }
 
-  const audit = { async record(entry) { state.audit.push(clone(entry)) } }
+  const audit = {
+    async record(entry) { state.audit.push({ id: newId(), ...clone(entry) }) },
+    async list({ page: p, pageSize, ...criteria }) {
+      const all = matches(auditFilter(criteria), state.audit).sort((a, b) => new Date(b.at) - new Date(a.at) || (a.id < b.id ? 1 : -1))
+      return { items: clone(page(all, p, pageSize)), total: all.length }
+    },
+  }
 
   const plans = {
     async findById(id) { return clone(state.plans.find((p) => p.id === String(id))) },
@@ -172,6 +184,7 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
       const all = matches(subscriptionFilter({ status, expiringWithinDays, now: t }), state.subscriptions).sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt))
       return { items: clone(page(all, p, pageSize)), total: all.length }
     },
+    async count({ status, expiringWithinDays, now: t } = {}) { return matches(subscriptionFilter({ status, expiringWithinDays, now: t }), state.subscriptions).length },
     async findDueForExpiry(t) { return clone(state.subscriptions.filter((s) => ['TRIAL', 'ACTIVE'].includes(s.status) && new Date(s.expiresAt).getTime() < t)) },
   }
 

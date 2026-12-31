@@ -31,6 +31,9 @@ export const subscriptionRepository = {
     ])
     return { items: items.map(toS), total }
   },
+  async count({ status, expiringWithinDays, now } = {}) {
+    return Subscription.countDocuments(subscriptionFilter({ status, expiringWithinDays, now }))
+  },
   async findDueForExpiry(now, limit = 500) {
     return (await Subscription.find({ status: { $in: ['TRIAL', 'ACTIVE'] }, expiresAt: { $lt: new Date(now) } }).limit(limit)).map(toS)
   },
