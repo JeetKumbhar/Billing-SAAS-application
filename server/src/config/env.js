@@ -55,6 +55,7 @@ export function loadConfig(env = process.env) {
       business: { idleMs: 12 * 3600e3, absoluteMs: 7 * 24 * 3600e3, cookieName: 'billora_sid' },
       admin: { idleMs: 30 * 60e3, absoluteMs: 8 * 3600e3, cookieName: 'billora_admin' },
       maxFailedLogins: 5,
+      subscription: { graceDays: 7, expiringSoonDays: 7 },
       lockMs: 15 * 60e3,
       loginRatePerMinute: 20,
       minPasswordLength: 10,

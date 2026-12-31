@@ -6,6 +6,7 @@ import {
   archiveBody, businessStatusBody, createBusinessBody, createOwnerBody, idParams, listBusinessesQuery, listOwnersQuery,
   ownerStatusBody, transferBody, updateBusinessBody, updateOwnerBody,
 } from './admin.schemas.js'
+import { createSubscriptionAdminRouter } from './admin.subscriptions.routes.js'
 import { createAdminService } from './admin.service.js'
 
 const ctxOf = (req) => ({ requestId: req.id, ip: req.ip })
@@ -48,6 +49,9 @@ export function createAdminRouter(deps) {
   router.post('/businesses/:id/transfer-ownership', validate({ params: idParams, body: transferBody }), async (req, res) => {
     res.json({ data: await svc.transferOwnership({ actor: actor(req), businessId: req.valid.params.id, input: req.valid.body, ctx: ctxOf(req) }) })
   })
+
+  // ----- Plans and subscriptions -----
+  router.use(createSubscriptionAdminRouter(deps))
 
   // ----- Owners -----
   router.get('/owners', validate({ query: listOwnersQuery }), async (req, res) => res.json(await svc.listOwners(req.valid.query)))

@@ -157,6 +157,7 @@ describe('request protections', () => {
   it('refuses a client-supplied businessId on tenant routes', async () => {
     const hooks = { registerBusinessRoutes: (r) => r.post('/echo', (req, res) => res.json({ data: { businessId: req.ctx.businessId } })) }
     const h = await createHarness({ hooks }); const { business } = await owner(h)
+    h.make.subscription(business)
     const a = h.agent(); await h.login(a, 'owner@demo.invalid')
     const ok = await h.post(a, '/api/v1/echo', {})
     expect(ok.body.data.businessId).toBe(business.id)
@@ -336,5 +337,24 @@ describe('audit and logging', () => {
     const logs = h.logLines.join('')
     expect(logs.length).toBeGreaterThan(0)
     for (const secret of [PASSWORD, 'another-secret-value', 'wrong-guess-value', 'argon2id', 'billora_sid=']) expect(logs).not.toContain(secret)
+  })
+})
+
+describe('stale session cookies', () => {
+  it('lets a user sign in again when their old cookie is no longer valid', async () => {
+    const h = await createHarness(); await owner(h)
+    const a = h.agent()
+    await h.login(a, 'owner@demo.invalid')
+    h.time.t += 8 * 24 * 3600e3 // old session passed its absolute limit
+    const again = await h.login(a, 'owner@demo.invalid')
+    expect(again.status).toBe(200)
+    expect((await a.get(`${B}/me`)).status).toBe(200)
+  })
+  it('lets a user sign in again after their account was disabled and re-enabled', async () => {
+    const h = await createHarness(); const { user } = await owner(h)
+    const a = h.agent()
+    await h.login(a, 'owner@demo.invalid')
+    user.sessionVersion += 1
+    expect((await h.login(a, 'owner@demo.invalid')).status).toBe(200)
   })
 })

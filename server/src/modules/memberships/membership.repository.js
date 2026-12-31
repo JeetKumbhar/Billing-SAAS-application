@@ -34,6 +34,9 @@ export const membershipRepository = {
   async ownerUserIds(opts) {
     return (await q(Membership.distinct('userId', { role: 'OWNER', status: { $ne: 'REMOVED' } }), opts)).map(String)
   },
+  async countActiveStaff(businessId, opts) {
+    return q(Membership.countDocuments({ businessId, role: 'STAFF', status: 'ACTIVE' }), opts)
+  },
   async create(data, opts) {
     const [doc] = await Membership.create([data], sess(opts))
     return toM(doc)

@@ -4,10 +4,13 @@ import helmet from 'helmet'
 import { pinoHttp } from 'pino-http'
 import { authenticate, requireAuth, requirePasswordChanged, tenantContext } from './middleware/auth.js'
 import { errorHandler, notFoundHandler, rejectClientBusinessId, requestId, requireCustomHeader } from './middleware/core.js'
+import { errors } from './lib/errors.js'
 import { createSessionMiddleware } from './middleware/session.js'
 import { createAdminRouter } from './modules/admin/admin.routes.js'
 import { createAuthRouter } from './modules/auth/auth.routes.js'
 import { createAuthService } from './modules/auth/auth.service.js'
+import { createEntitlementsRouter } from './modules/subscriptions/entitlements.routes.js'
+import { requireWriteAccess } from './modules/subscriptions/entitlements.js'
 
 /**
  * Builds the Express app. It never opens a port or a database connection, so tests can import it.
@@ -70,6 +73,7 @@ export function createApp(deps, hooks = {}) {
   adminProtected.use(createAdminRouter(full))
   hooks.registerAdminRoutes?.(adminProtected)
   admin.use(adminProtected)
+  admin.use((_req, _res, next) => next(errors.notFound('Route not found.')))
   api.use('/admin', admin)
 
   // Business group: business session, then the active business comes from the session membership.
@@ -78,7 +82,8 @@ export function createApp(deps, hooks = {}) {
   business.use(authenticate(deps, 'business'))
   business.use('/auth', createAuthRouter(full, 'business'))
   const tenant = express.Router()
-  tenant.use(requireAuth, rejectClientBusinessId, tenantContext(deps), requirePasswordChanged)
+  tenant.use(requireAuth, rejectClientBusinessId, tenantContext(deps), requirePasswordChanged, requireWriteAccess)
+  tenant.use(createEntitlementsRouter(full))
   hooks.registerBusinessRoutes?.(tenant)
   business.use(tenant)
   api.use(business)

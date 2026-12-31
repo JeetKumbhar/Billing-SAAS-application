@@ -3,6 +3,7 @@ import { loadConfig } from './config/env.js'
 import { connectDb, disconnectDb } from './db/connection.js'
 import { buildDeps } from './deps.js'
 import { createLogger } from './lib/logger.js'
+import { createSubscriptionService } from './modules/subscriptions/subscription.service.js'
 
 let config
 try {
@@ -21,8 +22,20 @@ try {
   process.exit(1)
 }
 
-const app = createApp(buildDeps(config, logger))
+const deps = buildDeps(config, logger)
+const app = createApp(deps)
 const server = app.listen(config.port, () => logger.info({ port: config.port, env: config.env }, 'API listening'))
+
+// Marks lapsed subscriptions EXPIRED every 15 minutes. Access is also computed live, so this only keeps stored status and alerts tidy.
+const sweeper = setInterval(async () => {
+  try {
+    const { expired } = await createSubscriptionService(deps).sweepExpired()
+    if (expired) logger.info({ expired }, 'subscriptions expired')
+  } catch (err) {
+    logger.error({ err }, 'subscription sweep failed')
+  }
+}, 15 * 60_000)
+sweeper.unref()
 
 let closing = false
 async function shutdown(signal) {

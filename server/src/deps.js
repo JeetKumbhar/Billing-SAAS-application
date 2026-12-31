@@ -4,6 +4,9 @@ import { createHasher } from './lib/hasher.js'
 import { auditRepository } from './modules/audit/audit.repository.js'
 import { businessRepository } from './modules/businesses/business.repository.js'
 import { membershipRepository } from './modules/memberships/membership.repository.js'
+import { planRepository } from './modules/plans/plan.repository.js'
+import { subscriptionRepository } from './modules/subscriptions/subscription.repository.js'
+import { createUsageService } from './modules/subscriptions/usage.js'
 import { userRepository } from './modules/users/user.repository.js'
 import { pingDb } from './db/connection.js'
 import { mongoUnitOfWork } from './db/uow.js'
@@ -18,11 +21,15 @@ export function buildDeps(config, logger) {
       ttl: Math.ceil(config.security[kind].absoluteMs / 1000),
       touchAfter: 60,
     })
+  const memberships = membershipRepository
   return {
     config,
     logger,
     users: userRepository,
-    memberships: membershipRepository,
+    memberships,
+    plans: planRepository,
+    subscriptions: subscriptionRepository,
+    usage: createUsageService({ memberships }),
     businesses: businessRepository,
     audit: auditRepository,
     hasher: createHasher(config.security.argon2),

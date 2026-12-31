@@ -109,6 +109,33 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     expect((await ctx.users.update(u.id, { email: null })).email).toBeFalsy()
   })
 
+  it('Phase 19: plan versions are unique, and subscriptions use optimistic updates and effective-status filters', async () => {
+    const { planRepository } = await import('../src/modules/plans/plan.repository.js')
+    const { subscriptionRepository: subs } = await import('../src/modules/subscriptions/subscription.repository.js')
+    const base = { code: 'gold', name: 'Gold', priceMinor: 100, interval: 'MONTH', limits: { maxStaff: 2 }, features: { gst: true } }
+    const v1 = await planRepository.create({ ...base, version: 1 })
+    await expect(planRepository.create({ ...base, version: 1 })).rejects.toThrow()
+    await planRepository.create({ ...base, version: 2 })
+    expect((await planRepository.latestByCode('gold')).version).toBe(2)
+    await planRepository.setStatusForCode('gold', 'RETIRED')
+    expect((await planRepository.findById(v1.id)).status).toBe('RETIRED')
+
+    const b = await ctx.businesses.create({ name: 'Sub Biz', slug: 'sub-biz', status: 'ACTIVE' })
+    const snap = { planId: v1.id, code: 'gold', version: 1, name: 'Gold', priceMinor: 100, interval: 'MONTH', limits: {}, features: {} }
+    const day = 86_400_000
+    const now = Date.now()
+    const sub = await subs.create({ businessId: b.id, status: 'ACTIVE', planSnapshot: snap, startsAt: new Date(now), expiresAt: new Date(now - day), graceUntil: new Date(now + day) })
+    await expect(subs.create({ businessId: b.id, status: 'ACTIVE', planSnapshot: snap, startsAt: new Date(now), expiresAt: new Date(now), graceUntil: new Date(now) })).rejects.toThrow()
+    expect((await subs.list({ status: 'EXPIRED', now, page: 1, pageSize: 10 })).items.map((x) => x.id)).toContain(sub.id)
+    expect((await subs.list({ status: 'ACTIVE', now, page: 1, pageSize: 10 })).items.map((x) => x.id)).not.toContain(sub.id)
+    expect((await subs.findDueForExpiry(now)).map((x) => x.id)).toContain(sub.id)
+    expect(await subs.apply(sub.id, { expectedVersion: 5, set: { status: 'SUSPENDED' } })).toBeNull()
+    const ok = await subs.apply(sub.id, { expectedVersion: 0, set: { status: 'EXPIRED' }, push: { history: { event: 'auto_expire', at: new Date(now) } } })
+    expect(ok).toMatchObject({ status: 'EXPIRED', version: 1 })
+    expect(ok.history).toHaveLength(1)
+    expect(await ctx.memberships.countActiveStaff(b.id)).toBe(0)
+  })
+
   it('stores audit entries', async () => {
     await ctx.audit.record({ at: new Date(), action: 'test', outcome: 'SUCCESS' })
     expect(await ctx.models.AuditLog.countDocuments({ action: 'test' })).toBe(1)

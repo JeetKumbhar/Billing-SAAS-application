@@ -60,6 +60,7 @@ export function createAuthRouter(deps, kind) {
         role: req.ctx.role,
         isPrimaryOwner: req.ctx.isPrimaryOwner,
         permissions: req.ctx.permissions,
+        subscription: { status: req.ctx.subscription.status, accessMode: req.ctx.subscription.accessMode, expiresAt: req.ctx.subscription.expiresAt, remainingDays: req.ctx.subscription.remainingDays, warnings: req.ctx.subscription.warnings },
       },
     })
   })

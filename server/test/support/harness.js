@@ -4,6 +4,7 @@ import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config/env.js'
 import { createHasher } from '../../src/lib/hasher.js'
 import { createLogger } from '../../src/lib/logger.js'
+import { createUsageService } from '../../src/modules/subscriptions/usage.js'
 import { createMemoryRepos, newId } from './memoryRepos.js'
 
 export const PASSWORD = 'correct-horse-battery'
@@ -34,6 +35,7 @@ export async function createHarness({ envOver, hooks } = {}) {
     sessionStores: { business: new session.MemoryStore(), admin: new session.MemoryStore() },
     ping: async () => {},
     uow: repos.uow,
+    usage: createUsageService({ memberships: repos.memberships }),
   }
   const app = createApp(deps, hooks)
   const passwordHash = await hasher.hash(PASSWORD)
@@ -42,6 +44,19 @@ export async function createHarness({ envOver, hooks } = {}) {
     business(over = {}) { const b = { id: newId(), name: 'Demo Traders', slug: 'demo', status: 'ACTIVE', timezone: 'Asia/Kolkata', ...over }; repos.state.businesses.push(b); return b },
     user(over = {}) { const u = { id: newId(), name: 'Demo User', email: `u${repos.state.users.length}@demo.invalid`, passwordHash, platformRole: 'NONE', status: 'ACTIVE', sessionVersion: 0, failedLogins: 0, lockedUntil: null, mustChangePassword: false, ...over }; repos.state.users.push(u); return u },
     membership(user, business, over = {}) { const m = { id: newId(), userId: user.id, businessId: business.id, role: 'OWNER', isPrimaryOwner: true, status: 'ACTIVE', permissions: {}, history: [], ...over }; repos.state.memberships.push(m); return m },
+  }
+  make.plan = (over = {}) => {
+    const p = { id: newId(), code: 'basic', version: 1, name: 'Basic', status: 'ACTIVE', priceMinor: 99900, interval: 'MONTH', limits: { maxProducts: 100, maxStaff: 2, maxBillsPerMonth: null, maxImageStorageMb: 50 }, features: { inventory: true, gst: true, productImages: true, reports: false, whatsapp: false }, createdAt: new Date(time.t), ...over }
+    repos.state.plans.push(p)
+    return p
+  }
+  make.subscription = (business, over = {}) => {
+    const plan = over.plan ?? make.plan({ code: `p${repos.state.plans.length}` })
+    const expiresAt = over.expiresAt ?? new Date(time.t + 90 * 86_400_000)
+    const s = { id: newId(), businessId: business.id, status: 'ACTIVE', planSnapshot: { planId: plan.id, code: plan.code, version: plan.version, name: plan.name, priceMinor: plan.priceMinor, interval: plan.interval, limits: plan.limits, features: plan.features }, startsAt: new Date(time.t), expiresAt, graceUntil: new Date(expiresAt.getTime() + 7 * 86_400_000), history: [], manualPaymentNotes: [], version: 0, ...over }
+    delete s.plan
+    repos.state.subscriptions.push(s)
+    return s
   }
   const agent = () => request.agent(app)
   const post = (a, url, body) => a.post(url).set(HDR).send(body)

@@ -3,6 +3,7 @@
 // conditional updates and transactions. test/repositories.contract.test.js runs the real MongoDB repositories.
 import { Query } from 'mingo'
 import { businessFilter, userFilter } from '../../src/modules/businesses/business.queries.js'
+import { subscriptionFilter } from '../../src/modules/subscriptions/subscription.queries.js'
 
 let counter = 0
 export const newId = () => (++counter).toString(16).padStart(24, '0')
@@ -17,7 +18,7 @@ const page = (items, p, size) => items.slice((p - 1) * size, p * size)
 const matches = (filter, docs) => docs.filter((d) => new Query(filter).test({ ...d, _id: d.id }))
 
 export function createMemoryRepos({ now = () => Date.now() } = {}) {
-  const state = { users: [], memberships: [], businesses: [], audit: [] }
+  const state = { users: [], memberships: [], businesses: [], audit: [], plans: [], subscriptions: [] }
   let seq = 0
   const stamp = () => new Date(now() + ++seq)
 
@@ -80,6 +81,7 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
     async findManyByIds(ids) { return clone(state.memberships.filter((m) => ids.includes(m.id))) },
     async findOwnerMembershipsByUsers(userIds) { return clone(state.memberships.filter((m) => userIds.includes(m.userId) && m.role === 'OWNER' && m.status !== 'REMOVED')) },
     async ownerUserIds() { return [...new Set(state.memberships.filter((m) => m.role === 'OWNER' && m.status !== 'REMOVED').map((m) => m.userId))] },
+    async countActiveStaff(businessId) { return state.memberships.filter((m) => m.businessId === businessId && m.role === 'STAFF' && m.status === 'ACTIVE').length },
     async create(data) {
       if (state.memberships.some((m) => m.userId === data.userId && m.businessId === data.businessId)) throw dup('userId')
       const m = { status: 'ACTIVE', isPrimaryOwner: false, permissions: {}, history: [], ...data, id: newId() }
@@ -134,6 +136,45 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
 
   const audit = { async record(entry) { state.audit.push(clone(entry)) } }
 
+  const plans = {
+    async findById(id) { return clone(state.plans.find((p) => p.id === String(id))) },
+    async findManyByIds(ids) { return clone(state.plans.filter((p) => ids.includes(p.id))) },
+    async latestByCode(code) { return clone([...state.plans].filter((p) => p.code === code).sort((a, b) => b.version - a.version)[0]) },
+    async versionsByCode(code) { return clone(state.plans.filter((p) => p.code === code).sort((a, b) => b.version - a.version)) },
+    async create(data) {
+      if (state.plans.some((p) => p.code === data.code && p.version === data.version)) throw dup('code')
+      const p = { ...data, id: newId(), createdAt: stamp() }
+      state.plans.push(p)
+      return clone(p)
+    },
+    async listAll({ status } = {}) { return clone(state.plans.filter((p) => !status || p.status === status).sort((a, b) => (a.code === b.code ? b.version - a.version : a.code < b.code ? -1 : 1))) },
+    async setStatusForCode(code, status) { state.plans.filter((p) => p.code === code).forEach((p) => { p.status = status }) },
+  }
+
+  const subscriptions = {
+    async findByBusiness(businessId) { return clone(state.subscriptions.find((s) => s.businessId === businessId)) },
+    async findByBusinessIds(ids) { return clone(state.subscriptions.filter((s) => ids.includes(s.businessId))) },
+    async create(data) {
+      if (state.subscriptions.some((s) => s.businessId === data.businessId)) throw dup('businessId')
+      const s = { ...data, id: newId(), version: 0 }
+      state.subscriptions.push(s)
+      return clone(s)
+    },
+    async apply(id, { expectedVersion, set = {}, push = {} }) {
+      const s = state.subscriptions.find((x) => x.id === id && x.version === expectedVersion)
+      if (!s) return null
+      Object.assign(s, set)
+      for (const [k, v] of Object.entries(push)) (s[k] ??= []).push(clone(v))
+      s.version += 1
+      return clone(s)
+    },
+    async list({ status, expiringWithinDays, now: t, page: p, pageSize }) {
+      const all = matches(subscriptionFilter({ status, expiringWithinDays, now: t }), state.subscriptions).sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt))
+      return { items: clone(page(all, p, pageSize)), total: all.length }
+    },
+    async findDueForExpiry(t) { return clone(state.subscriptions.filter((s) => ['TRIAL', 'ACTIVE'].includes(s.status) && new Date(s.expiresAt).getTime() < t)) },
+  }
+
   // Transactions are serialized and rolled back on error, like a MongoDB transaction that aborts.
   let tail = Promise.resolve()
   const uow = {
@@ -152,5 +193,5 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
     },
   }
 
-  return { state, users, memberships, businesses, audit, uow }
+  return { state, users, memberships, businesses, audit, plans, subscriptions, uow }
 }
