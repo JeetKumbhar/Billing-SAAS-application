@@ -16,10 +16,15 @@ export function requireCustomHeader(req, _res, next) {
   next()
 }
 
-// Tenant routes never accept a client-chosen business. A businessId anywhere in the request is refused.
+// Tenant routes never accept a client-chosen business. A businessId anywhere in the request (at any depth, in any
+// letter case) is refused, so it cannot be smuggled inside a nested object or an array.
+const hasBusinessId = (value, depth = 0) => {
+  if (!value || typeof value !== 'object' || depth > 8) return false
+  if (Array.isArray(value)) return value.some((v) => hasBusinessId(v, depth + 1))
+  return Object.entries(value).some(([k, v]) => k.toLowerCase() === 'businessid' || hasBusinessId(v, depth + 1))
+}
 export function rejectClientBusinessId(req, _res, next) {
-  const hit = (obj) => obj && typeof obj === 'object' && Object.keys(obj).some((k) => k.toLowerCase() === 'businessid')
-  if (hit(req.body) || hit(req.query)) {
+  if (hasBusinessId(req.body) || hasBusinessId(req.query)) {
     return next(errors.validation({ businessId: 'Do not send businessId. The server uses your signed-in business.' }))
   }
   next()

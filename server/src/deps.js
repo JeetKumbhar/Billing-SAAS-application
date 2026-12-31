@@ -2,6 +2,7 @@ import MongoStore from 'connect-mongo'
 import mongoose from 'mongoose'
 import { createHasher } from './lib/hasher.js'
 import { auditRepository } from './modules/audit/audit.repository.js'
+import { counterRepository } from './modules/counters/counter.repository.js'
 import { businessRepository } from './modules/businesses/business.repository.js'
 import { membershipRepository } from './modules/memberships/membership.repository.js'
 import { planRepository } from './modules/plans/plan.repository.js'
@@ -32,6 +33,7 @@ export function buildDeps(config, logger) {
     usage: createUsageService({ memberships }),
     businesses: businessRepository,
     audit: auditRepository,
+    counters: counterRepository,
     hasher: createHasher(config.security.argon2),
     clock: { now: () => Date.now() },
     sessionStores: { business: store('business'), admin: store('admin') },

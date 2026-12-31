@@ -4,6 +4,7 @@
 import { Query } from 'mingo'
 import { businessFilter, userFilter } from '../../src/modules/businesses/business.queries.js'
 import { subscriptionFilter } from '../../src/modules/subscriptions/subscription.queries.js'
+import { assertBusinessId } from '../../src/lib/tenant.js'
 import { auditFilter } from '../../src/modules/audit/audit.queries.js'
 
 let counter = 0
@@ -19,7 +20,7 @@ const page = (items, p, size) => items.slice((p - 1) * size, p * size)
 const matches = (filter, docs) => docs.filter((d) => new Query(filter).test({ ...d, _id: d.id }))
 
 export function createMemoryRepos({ now = () => Date.now() } = {}) {
-  const state = { users: [], memberships: [], businesses: [], audit: [], plans: [], subscriptions: [] }
+  const state = { users: [], memberships: [], businesses: [], audit: [], plans: [], subscriptions: [], counters: [] }
   let seq = 0
   const stamp = () => new Date(now() + ++seq)
 
@@ -188,6 +189,16 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
     async findDueForExpiry(t) { return clone(state.subscriptions.filter((s) => ['TRIAL', 'ACTIVE'].includes(s.status) && new Date(s.expiresAt).getTime() < t)) },
   }
 
+  // Per-business atomic counters (the real one is an upsert + $inc).
+  const counters = {
+    async next(businessId, key) {
+      assertBusinessId(businessId)
+      const c = state.counters.find((x) => x.businessId === businessId && x.key === key) ?? (state.counters.push({ businessId, key, seq: 0 }), state.counters.at(-1))
+      c.seq += 1
+      return c.seq
+    },
+  }
+
   // Transactions are serialized and rolled back on error, like a MongoDB transaction that aborts.
   let tail = Promise.resolve()
   const uow = {
@@ -206,5 +217,5 @@ export function createMemoryRepos({ now = () => Date.now() } = {}) {
     },
   }
 
-  return { state, users, memberships, businesses, audit, plans, subscriptions, uow }
+  return { state, users, memberships, businesses, audit, plans, subscriptions, counters, uow }
 }

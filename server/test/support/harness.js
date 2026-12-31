@@ -41,7 +41,7 @@ export async function createHarness({ envOver, hooks } = {}) {
   const passwordHash = await hasher.hash(PASSWORD)
 
   const make = {
-    business(over = {}) { const b = { id: newId(), name: 'Demo Traders', slug: 'demo', status: 'ACTIVE', timezone: 'Asia/Kolkata', ...over }; repos.state.businesses.push(b); return b },
+    business(over = {}) { const b = { id: newId(), name: 'Demo Traders', slug: 'demo', status: 'ACTIVE', timezone: 'Asia/Kolkata', statusHistory: [], primaryOwnerMembershipId: null, ...over }; repos.state.businesses.push(b); return b },
     user(over = {}) { const u = { id: newId(), name: 'Demo User', email: `u${repos.state.users.length}@demo.invalid`, passwordHash, platformRole: 'NONE', status: 'ACTIVE', sessionVersion: 0, failedLogins: 0, lockedUntil: null, mustChangePassword: false, ...over }; repos.state.users.push(u); return u },
     membership(user, business, over = {}) { const m = { id: newId(), userId: user.id, businessId: business.id, role: 'OWNER', isPrimaryOwner: true, status: 'ACTIVE', permissions: {}, history: [], ...over }; repos.state.memberships.push(m); return m },
   }

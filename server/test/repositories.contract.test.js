@@ -10,6 +10,9 @@ const run = process.env.RUN_DB_TESTS === '1'
 async function mongoRepos() {
   const { MongoMemoryReplSet } = await import('mongodb-memory-server')
   const server = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
+  // Same global settings as production (src/db/connection.js). Without sanitizeFilter the earlier operator bug was invisible here.
+  mongoose.set('strictQuery', true)
+  mongoose.set('sanitizeFilter', true)
   await mongoose.connect(server.getUri(), { autoIndex: true })
   const [{ userRepository }, { membershipRepository }, { businessRepository }, { auditRepository }, { User }, { Business }, { Membership }, { AuditLog }] = await Promise.all([
     import('../src/modules/users/user.repository.js'),
@@ -112,6 +115,9 @@ describe.skipIf(!run)('MongoDB repositories', () => {
   it('Phase 19: plan versions are unique, and subscriptions use optimistic updates and effective-status filters', async () => {
     const { planRepository } = await import('../src/modules/plans/plan.repository.js')
     const { subscriptionRepository: subs } = await import('../src/modules/subscriptions/subscription.repository.js')
+    const { Plan } = await import('../src/modules/plans/plan.model.js')
+    const { Subscription } = await import('../src/modules/subscriptions/subscription.model.js')
+    await Promise.all([Plan.syncIndexes(), Subscription.syncIndexes()]) // the unique indexes must exist before testing them
     const base = { code: 'gold', name: 'Gold', priceMinor: 100, interval: 'MONTH', limits: { maxStaff: 2 }, features: { gst: true } }
     const v1 = await planRepository.create({ ...base, version: 1 })
     await expect(planRepository.create({ ...base, version: 1 })).rejects.toThrow()
@@ -152,6 +158,41 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     expect(Object.keys(auditRepository).sort()).toEqual(['list', 'record'])
     expect((await businessRepository.countByStatus()).ACTIVE).toBeGreaterThanOrEqual(1)
     expect(await subs.count({ status: 'ACTIVE', now: t })).toBeGreaterThanOrEqual(0)
+  })
+
+  it('Phase 21: tenant repository isolates two businesses, and counters are atomic per business', async () => {
+    const { createTenantRepository, tenantPlugin, TenantScopeError } = await import('../src/lib/tenant.js')
+    const { counterRepository } = await import('../src/modules/counters/counter.repository.js')
+    const { Counter } = await import('../src/modules/counters/counter.model.js')
+    const schema = new mongoose.Schema({ name: String, qty: Number, parentId: mongoose.Schema.Types.ObjectId })
+    schema.plugin(tenantPlugin)
+    schema.index({ businessId: 1, name: 1 }, { unique: true })
+    const Item = mongoose.models.ContractItem ?? mongoose.model('ContractItem', schema)
+    await Promise.all([Item.syncIndexes(), Counter.syncIndexes()])
+    const repo = createTenantRepository(Item)
+    const A = String(new mongoose.Types.ObjectId()); const B = String(new mongoose.Types.ObjectId())
+    const a = await repo.create(A, { name: 'bolt', qty: 5 })
+    const b = await repo.create(B, { name: 'bolt', qty: 11 }) // same name is fine in another tenant
+    await expect(repo.create(A, { name: 'bolt', qty: 1 })).rejects.toThrow() // but not twice in one tenant
+
+    expect(await repo.findById(A, b.id)).toBeNull()
+    expect(await repo.update(A, b.id, { qty: 999 })).toBeNull()
+    expect(await repo.remove(A, b.id)).toBe(false)
+    expect((await repo.findById(B, b.id)).qty).toBe(11)
+    expect((await repo.list(A, {})).total).toBe(1)
+    expect((await repo.list(A, { filter: { name: { $regex: 'bo', $options: 'i' } } })).items.map((x) => x.id)).toEqual([a.id])
+    expect(await repo.count(A, { qty: { $gte: 1 } })).toBe(1)
+    expect(await repo.allExist(A, [a.id])).toBe(true)
+    expect(await repo.allExist(A, [a.id, b.id])).toBe(false)
+    expect(await repo.aggregate(A, [{ $group: { _id: null, qty: { $sum: '$qty' } } }])).toEqual([{ _id: null, qty: 5 }])
+    await expect(repo.aggregate(A, [{ $lookup: { from: 'contractitems', localField: 'a', foreignField: 'b', as: 'x' } }])).rejects.toBeInstanceOf(TenantScopeError)
+    await expect(Item.find({}).exec()).rejects.toBeInstanceOf(TenantScopeError)
+    await expect(Item.updateOne({ businessId: A }, { $set: { businessId: B } }).exec()).rejects.toBeInstanceOf(TenantScopeError)
+
+    const n = await Promise.all(Array.from({ length: 30 }, () => counterRepository.next(A, 'invoice')))
+    expect([...n].sort((x, y) => x - y)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1))
+    expect(await counterRepository.next(B, 'invoice')).toBe(1)
+    expect(await counterRepository.next(A, 'receipt')).toBe(1)
   })
 
   it('stores audit entries', async () => {
