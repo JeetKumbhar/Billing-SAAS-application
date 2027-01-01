@@ -23,6 +23,7 @@ export const errors = {
   readOnly: (message) => new AppError(403, 'SUBSCRIPTION_EXPIRED', message ?? 'Your subscription has ended. You can view your data, but cannot add or change anything until it is renewed.'),
   staleVersion: () => new AppError(409, 'STALE_VERSION', 'This record was changed by someone else. Reload it and try again.'),
   inUse: (message, fields) => new AppError(409, 'IN_USE', message, fields),
+  duplicateCustomer: (message, fields) => new AppError(409, 'DUPLICATE_CUSTOMER', message, fields),
   insufficientStock: (message, fields) => new AppError(409, 'INSUFFICIENT_STOCK', message, fields),
   inventoryDisabled: () => new AppError(409, 'INVENTORY_DISABLED', 'Inventory tracking is turned off for this business. The owner can turn it on in settings.'),
   idempotencyMismatch: () => new AppError(409, 'IDEMPOTENCY_MISMATCH', 'This Idempotency-Key was already used for a different request.'),

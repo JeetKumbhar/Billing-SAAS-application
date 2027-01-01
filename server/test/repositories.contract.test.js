@@ -350,6 +350,52 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     const changed = await ctx.businesses.update(biz.id, { inventory: { enabled: true, allowNegativeStock: false, lowStockDefaultMilli: 2000 } })
     expect(changed.inventory).toMatchObject({ enabled: true, lowStockDefaultMilli: 2000 })
   })
+
+  it('Phase 24: customers are unique per mobile per business, tenant-scoped, and a failed bill leaves no customer behind', async () => {
+    const { customerRepository: repo } = await import('../src/modules/customers/customer.repository.js')
+    const { Customer } = await import('../src/modules/customers/customer.model.js')
+    const { mongoUnitOfWork: uow } = await import('../src/db/uow.js')
+    await Customer.syncIndexes()
+    const A = String(new mongoose.Types.ObjectId()); const B = String(new mongoose.Types.ObjectId())
+    const mk = (b, name, mobile, extra = {}) => repo.create(b, { name, nameKey: name.toLowerCase(), mobile, ...extra })
+
+    const a1 = await mk(A, 'Anil Traders', '9000011111', { gstin: '27ABCDE1234F1Z5', stateCode: '27' })
+    await expect(mk(A, 'Someone Else', '9000011111')).rejects.toMatchObject({ code: 11000 }) // unique (businessId, mobile)
+    const b1 = await mk(B, 'Anil Traders', '9000011111') // the same number in another business is fine
+    expect(b1.id).not.toBe(a1.id)
+    await mk(A, 'Bharat Hardware', '9000022222'); await mk(A, 'Bharat Hardware', '9000033333') // same name, different mobile
+
+    // Tenant scope on every read and write.
+    expect(await repo.findById(B, a1.id)).toBeNull()
+    expect((await repo.findByMobile(B, '9000022222'))).toBeNull()
+    expect((await repo.list(B, {})).total).toBe(1)
+    expect(await repo.updateVersioned(B, a1.id, 0, { name: 'HACK' })).toBeNull()
+    expect(await repo.setStatus(B, a1.id, false)).toBeNull()
+    expect((await repo.findById(A, a1.id)).name).toBe('Anil Traders')
+
+    // Search, filters, lookup helpers (regex, $ne null and sort all cast correctly under sanitizeFilter).
+    expect((await repo.list(A, { search: 'hard' })).items.map((c) => c.name)).toEqual(['Bharat Hardware', 'Bharat Hardware'])
+    expect((await repo.list(A, { search: '000022' })).total).toBe(1)
+    expect((await repo.list(A, { search: '.*' })).total).toBe(0)
+    expect((await repo.list(A, { hasGstin: true })).total).toBe(1)
+    expect((await repo.list(A, { hasGstin: false })).total).toBe(2)
+    expect((await repo.list(A, { stateCode: '27' })).total).toBe(1)
+    expect((await repo.list(A, { sort: 'recent', pageSize: 1 })).items[0].mobile).toBe('9000033333')
+    expect((await repo.findByNameKey(A, 'bharat hardware')).length).toBe(2)
+    expect((await repo.suggest(A, { search: 'anil' })).length).toBe(1)
+
+    // Versioned update and status.
+    expect((await repo.updateVersioned(A, a1.id, 0, { name: 'Anil Co', nameKey: 'anil co' })).version).toBe(1)
+    expect(await repo.updateVersioned(A, a1.id, 0, { name: 'stale' })).toBeNull()
+    expect((await repo.setStatus(A, a1.id, false)).active).toBe(false)
+    expect((await repo.findByNameKey(A, 'anil co')).length).toBe(0) // inactive customers are not lookup candidates
+
+    // A customer created inside a transaction disappears when the transaction fails, and stays when it succeeds.
+    await expect(uow.run(async (session) => { await repo.create(A, { name: 'Draft Two', nameKey: 'draft two', mobile: '9000066666' }, { session }); throw new Error('bill failed') })).rejects.toThrow('bill failed')
+    expect(await repo.findByMobile(A, '9000066666')).toBeNull()
+    await uow.run((session) => repo.create(A, { name: 'Draft Three', nameKey: 'draft three', mobile: '9000077777' }, { session }))
+    expect((await repo.findByMobile(A, '9000077777')).name).toBe('Draft Three')
+  })
 })
 
 describe('memory repositories (same interface)', () => {

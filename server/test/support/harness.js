@@ -5,6 +5,7 @@ import { loadConfig } from '../../src/config/env.js'
 import { createHasher } from '../../src/lib/hasher.js'
 import { createLogger } from '../../src/lib/logger.js'
 import { createUsageService } from '../../src/modules/subscriptions/usage.js'
+import { createMemoryCustomers } from './memoryCustomers.js'
 import { createMemoryInventory } from './memoryInventory.js'
 import { stockProductGuard } from '../../src/modules/inventory/stock.ledger.js'
 import { registerCatalogueUsage } from '../../src/modules/catalogue/catalogue.service.js'
@@ -36,9 +37,10 @@ export async function createHarness({ envOver, hooks, cloud = true, extraDeps = 
   const clock = { now: () => time.t }
   const catalogue = createMemoryCatalogue(repos.state, () => time.t)
   const inventory = createMemoryInventory(repos.state)
+  const customers = createMemoryCustomers(repos.state, () => time.t)
   const cloudinary = cloud ? createFakeCloudinary() : null
   const deps = {
-    config, logger, ...repos, ...catalogue, ...inventory, cloudinary, productGuards: [stockProductGuard(inventory.stockMovements)], ...extraDeps, hasher, clock,
+    config, logger, ...repos, ...catalogue, ...inventory, ...customers, cloudinary, productGuards: [stockProductGuard(inventory.stockMovements)], ...extraDeps, hasher, clock,
     sessionStores: { business: new session.MemoryStore(), admin: new session.MemoryStore() },
     ping: async () => {},
     uow: repos.uow,
