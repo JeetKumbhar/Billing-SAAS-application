@@ -90,7 +90,9 @@ describe('products', () => {
     const p = (await A.call(A.owner, 'post', '/products', { ...sample, categoryId: c.id })).body.data
     expect(p).toMatchObject({ name: 'Ultratech Cement 50kg', unit: 'Bag', sellingRatePaise: 42000, gstRateBp: null, gstConfigured: false, hsn: null, active: true, sellable: true, version: 0, image: null })
     expect(p.category).toEqual({ id: c.id, name: 'Cement', active: true })
-    expect(p.stock).toEqual({ qtyMilli: 0, lowStockMilli: 0 })
+    expect(p.stock).toBeNull() // inventory is off by default: no stock fields at all
+    A.business.inventory = { enabled: true } // the owner turns stock tracking on (plan includes inventory)
+    expect((await A.call(A.owner, 'get', `/products/${p.id}`)).body.data.stock).toEqual({ qtyMilli: 0, lowStockMilli: 0 })
     const zero = (await A.call(A.owner, 'post', '/products', { ...sample, name: 'Exempt item', categoryId: c.id, gstRateBp: 0, hsn: '2523' })).body.data
     expect(zero).toMatchObject({ gstRateBp: 0, gstConfigured: true, hsn: '2523' }) // 0% is a real, explicit rate
   })

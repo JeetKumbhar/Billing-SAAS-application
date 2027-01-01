@@ -23,6 +23,12 @@ const schema = new mongoose.Schema(
     address: { type: address, default: () => ({}) },
     timezone: { type: String, default: 'Asia/Kolkata' },
     currency: { type: String, default: 'INR' },
+    // Phase 23. Stock tracking is OFF until the owner turns it on, and only works when the plan includes `inventory`.
+    inventory: {
+      enabled: { type: Boolean, default: false },
+      allowNegativeStock: { type: Boolean, default: false },
+      lowStockDefaultMilli: { type: Number, default: 0, min: 0, validate: Number.isInteger },
+    },
     adminNotes: { type: String, maxlength: 1000, default: null },
     primaryOwnerMembershipId: { type: mongoose.Schema.Types.ObjectId, default: null },
     archivedAt: { type: Date, default: null },

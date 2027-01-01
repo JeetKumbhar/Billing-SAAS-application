@@ -1,6 +1,7 @@
 import { errors } from '../lib/errors.js'
 import { hasPermission } from '../lib/permissions.js'
 import { accessView } from '../modules/subscriptions/entitlements.js'
+import { inventoryContext } from '../modules/inventory/inventory.config.js'
 import { cookieOptions, destroySession } from './session.js'
 
 // Re-reads the user on EVERY request, so disabling an account or changing a password takes effect immediately.
@@ -44,6 +45,7 @@ export function tenantContext({ memberships, businesses, subscriptions, config, 
     if (!business || business.status !== 'ACTIVE') return next(errors.suspended())
     const sub = await subscriptions.findByBusiness(business.id)
     const cfg = config.security.subscription
+    const subscription = accessView(sub, { now: clock.now(), timeZone: business.timezone, graceDays: cfg.graceDays, expiringSoonDays: cfg.expiringSoonDays })
     req.ctx = {
       userId: req.auth.user.id,
       businessId: business.id,
@@ -53,8 +55,9 @@ export function tenantContext({ memberships, businesses, subscriptions, config, 
       permissions: membership.permissions ?? {},
       business: { id: business.id, name: business.name, status: business.status, timezone: business.timezone },
       // Derived from the subscription record on every request, so renewals and expiry apply immediately.
-      subscription: accessView(sub, { now: clock.now(), timeZone: business.timezone, graceDays: cfg.graceDays, expiringSoonDays: cfg.expiringSoonDays }),
+      subscription,
     }
+    req.ctx.inventory = inventoryContext(business, subscription)
     next()
   }
 }

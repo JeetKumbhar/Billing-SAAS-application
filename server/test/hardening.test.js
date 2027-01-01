@@ -20,7 +20,7 @@ describe('hardening', () => {
     expect(run.status).toBe(1)
     expect(run.stderr).toContain('SESSION_SECRET')
     expect(run.stderr + run.stdout).not.toContain('tiny-secret-value')
-  })
+  }, 30_000) // starts a real node process; on a busy Windows machine with all test files running it can exceed the 5 s default
 })
 
 describe('stored shapes', async () => {

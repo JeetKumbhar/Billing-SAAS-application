@@ -4,6 +4,8 @@ import { createCloudinaryClient } from './modules/images/cloudinary.js'
 import { createHasher } from './lib/hasher.js'
 import { categoryRepository } from './modules/catalogue/category.repository.js'
 import { productRepository } from './modules/catalogue/product.repository.js'
+import { stockMovementRepository } from './modules/inventory/stock.repository.js'
+import { stockProductGuard } from './modules/inventory/stock.ledger.js'
 import { registerCatalogueUsage } from './modules/catalogue/catalogue.service.js'
 import { imageCleanupRepository, imageIntentRepository } from './modules/images/images.repository.js'
 import { auditRepository } from './modules/audit/audit.repository.js'
@@ -43,7 +45,8 @@ export function buildDeps(config, logger) {
     imageIntents: imageIntentRepository,
     imageCleanup: imageCleanupRepository,
     cloudinary: config.cloudinary ? createCloudinaryClient(config.cloudinary) : null,
-    productGuards: [], // later phases add 'cannot delete: used by stock/bills' checks
+    stockMovements: stockMovementRepository,
+    productGuards: [stockProductGuard(stockMovementRepository)], // Phase 25 adds 'used on a bill'
     businesses: businessRepository,
     audit: auditRepository,
     counters: counterRepository,

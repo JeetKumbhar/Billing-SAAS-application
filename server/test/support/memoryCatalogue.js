@@ -93,6 +93,19 @@ export function createMemoryCatalogue(state, now) {
     },
     async imageBytes(b) { return scoped('products', b).reduce((n, p) => n + (p.image?.bytes ?? 0), 0) },
     async setStatus(b, id, active) { const row = one(b, id); if (!row) return null; row.active = active; row.version += 1; return clone(row) },
+    // Phase 23 stock primitives (same contract as the MongoDB repository).
+    async incStock(b, id, deltaMilli, { minBeforeMilli } = {}) {
+      const row = one(b, id)
+      if (!row) return null
+      const beforeMilli = row.stock?.qtyMilli ?? 0
+      if (minBeforeMilli !== undefined && beforeMilli < minBeforeMilli) return null
+      row.stock = { ...(row.stock ?? { lowStockMilli: 0 }), qtyMilli: beforeMilli + deltaMilli }
+      return { beforeMilli, afterMilli: beforeMilli + deltaMilli, unit: row.unit, name: row.name }
+    },
+    async setLowStock(b, id, lowStockMilli) { const row = one(b, id); if (!row) return null; row.stock = { ...(row.stock ?? { qtyMilli: 0 }), lowStockMilli }; return clone(row) },
+    async stockRows(b) {
+      return scoped('products', b, { active: true }).sort((x, y) => (x.nameKey < y.nameKey ? -1 : 1)).map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: p.stock?.qtyMilli ?? 0, lowStockMilli: p.stock?.lowStockMilli ?? 0 }))
+    },
   }
 
   const imageIntents = {

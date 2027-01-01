@@ -24,18 +24,19 @@ export function createCatalogueService(deps) {
 
   const categoryView = (c, count) => ({ id: c.id, name: c.name, active: c.active, ...(count === undefined ? {} : { productCount: count }), createdAt: c.createdAt, updatedAt: c.updatedAt })
   const imageView = (i) => (i ? { url: i.secureUrl, width: i.width, height: i.height, format: i.format, bytes: i.bytes, alt: i.alt ?? null } : null)
-  const productView = (p, cat) => ({
+  // Without active inventory the stock block is not sent at all, so billing and catalogue screens stay free of stock fields.
+  const productView = (p, cat, showStock = true) => ({
     id: p.id, name: p.name, categoryId: p.categoryId,
     category: cat ? { id: cat.id, name: cat.name, active: cat.active } : null,
     unit: p.unit, sellingRatePaise: p.sellingRatePaise, description: p.description, hsn: p.hsn, gstRateBp: p.gstRateBp,
     gstConfigured: p.gstRateBp !== null && p.gstRateBp !== undefined,
     active: p.active, sellable: p.active && !!cat?.active,
-    stock: p.stock, image: imageView(p.image), version: p.version, createdAt: p.createdAt, updatedAt: p.updatedAt,
+    stock: showStock ? p.stock : null, image: imageView(p.image), version: p.version, createdAt: p.createdAt, updatedAt: p.updatedAt,
   })
-  const withCategories = async (businessId, list) => {
+  const withCategories = async (businessId, list, actor) => {
     const cats = await categories.findManyByIds(businessId, list.map((p) => p.categoryId))
     const byId = new Map(cats.map((c) => [c.id, c]))
-    return list.map((p) => productView(p, byId.get(p.categoryId)))
+    return list.map((p) => productView(p, byId.get(p.categoryId), actor?.inventory?.active !== false))
   }
 
   const requireCategory = async (actor, id, { mustBeActive = false } = {}) => {
@@ -110,12 +111,12 @@ export function createCatalogueService(deps) {
     // ---- products ----
     async listProducts(actor, query) {
       const { items, total } = await products.list(actor.businessId, query)
-      return { data: await withCategories(actor.businessId, items), meta: { page: query.page, pageSize: query.pageSize, total } }
+      return { data: await withCategories(actor.businessId, items, actor), meta: { page: query.page, pageSize: query.pageSize, total } }
     },
     async getProduct(actor, id) {
       const p = await products.findById(actor.businessId, id)
       if (!p) throw errors.notFound('Product not found.')
-      return (await withCategories(actor.businessId, [p]))[0]
+      return (await withCategories(actor.businessId, [p], actor))[0]
     },
     async createProduct(actor, body) {
       checkTaxFields(actor, body)
@@ -128,7 +129,7 @@ export function createCatalogueService(deps) {
           createdBy: actor.userId, updatedBy: actor.userId,
         })
         await record(actor, { action: 'product.create', targetType: 'Product', targetId: p.id, metadata: { fields: Object.keys(body) } })
-        return (await withCategories(actor.businessId, [p]))[0]
+        return (await withCategories(actor.businessId, [p], actor))[0]
       } catch (err) {
         if (isDup(err)) throw errors.conflict('A product with this name already exists.', { name: 'A product with this name already exists.' })
         throw err
@@ -147,7 +148,7 @@ export function createCatalogueService(deps) {
         const p = await products.updateVersioned(actor.businessId, id, version, patch)
         if (!p) throw errors.staleVersion()
         await record(actor, { action: 'product.update', targetType: 'Product', targetId: p.id, metadata: { fields: Object.keys(changes) } })
-        return (await withCategories(actor.businessId, [p]))[0]
+        return (await withCategories(actor.businessId, [p], actor))[0]
       } catch (err) {
         if (isDup(err)) throw errors.conflict('A product with this name already exists.', { name: 'A product with this name already exists.' })
         throw err
@@ -159,7 +160,7 @@ export function createCatalogueService(deps) {
       if (version !== undefined && version !== current.version) throw errors.staleVersion()
       const p = current.active === active ? current : await products.setStatus(actor.businessId, id, active)
       if (current.active !== active) await record(actor, { action: active ? 'product.reactivate' : 'product.deactivate', targetType: 'Product', targetId: id })
-      return (await withCategories(actor.businessId, [p]))[0]
+      return (await withCategories(actor.businessId, [p], actor))[0]
     },
     async deleteProduct(actor, id) {
       const p = await products.findById(actor.businessId, id)
@@ -186,7 +187,7 @@ export function createCatalogueService(deps) {
       const ranked = rankFrequentlySold(rows, { limit: limit * 3 })
       const found = await products.findManyByIds(actor.businessId, ranked.map((r) => String(r.productId)))
       const byId = new Map(found.filter((p) => p.active).map((p) => [p.id, p]))
-      const views = await withCategories(actor.businessId, ranked.map((r) => byId.get(String(r.productId))).filter(Boolean))
+      const views = await withCategories(actor.businessId, ranked.map((r) => byId.get(String(r.productId))).filter(Boolean), actor)
       return { data: views.filter((v) => v.sellable).slice(0, limit), meta: { windowDays, source: 'BILLS' } }
     },
   }

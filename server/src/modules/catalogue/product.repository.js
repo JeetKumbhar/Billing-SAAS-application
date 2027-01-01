@@ -68,4 +68,25 @@ export const productRepository = {
     const doc = await Product.findOneAndUpdate(tenantFilter(businessId, { _id: id }), { $set: { active }, $inc: { version: 1 } }, { returnDocument: 'after', ...sess(opts) })
     return toProduct(doc)
   },
+  // ---- stock (Phase 23). Only the inventory ledger calls these; stock never changes through product edits. ----
+  // Atomic relative change. With minBeforeMilli the change only happens if enough stock is there (no overselling), so two
+  // concurrent sales can never both take the last unit. Does NOT bump `version`: a sale must not make an open edit form stale.
+  // Returns null when the product is missing or the stock condition failed.
+  async incStock(businessId, id, deltaMilli, { minBeforeMilli } = {}, opts) {
+    if (!isObjectId(id)) return null
+    const cond = { _id: id, ...(minBeforeMilli === undefined ? {} : { 'stock.qtyMilli': { $gte: minBeforeMilli } }) }
+    const doc = await Product.findOneAndUpdate(trustFilter(tenantFilter(businessId, cond)), { $inc: { 'stock.qtyMilli': deltaMilli } }, { returnDocument: 'before', ...sess(opts) })
+    if (!doc) return null
+    const beforeMilli = doc.stock?.qtyMilli ?? 0
+    return { beforeMilli, afterMilli: beforeMilli + deltaMilli, unit: doc.unit, name: doc.name }
+  },
+  async setLowStock(businessId, id, lowStockMilli, opts) {
+    const doc = await Product.findOneAndUpdate(tenantFilter(businessId, { _id: id }), { $set: { 'stock.lowStockMilli': lowStockMilli } }, { returnDocument: 'after', ...sess(opts) })
+    return toProduct(doc)
+  },
+  // Active products only, capped. The plan's product limit keeps this small.
+  async stockRows(businessId, { limit = 5000 } = {}) {
+    const docs = await Product.find(tenantFilter(businessId, { active: true })).select('name unit stock').sort({ nameKey: 1, _id: 1 }).limit(limit).lean()
+    return docs.map((d) => ({ id: String(d._id), name: d.name, unit: d.unit, qtyMilli: d.stock?.qtyMilli ?? 0, lowStockMilli: d.stock?.lowStockMilli ?? 0 }))
+  },
 }

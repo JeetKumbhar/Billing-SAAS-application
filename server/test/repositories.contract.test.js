@@ -269,6 +269,87 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     await ctx.audit.record({ at: new Date(), action: 'test', outcome: 'SUCCESS' })
     expect(await ctx.models.AuditLog.countDocuments({ action: 'test' })).toBe(1)
   })
+
+  it('Phase 23: stock ledger never oversells, rolls back whole bills, and history is append-only on real MongoDB', async () => {
+    const { productRepository: prods } = await import('../src/modules/catalogue/product.repository.js')
+    const { stockMovementRepository: moves } = await import('../src/modules/inventory/stock.repository.js')
+    const { createStockLedger } = await import('../src/modules/inventory/stock.ledger.js')
+    const { mongoUnitOfWork: uow } = await import('../src/db/uow.js')
+    const { Product } = await import('../src/modules/catalogue/product.model.js')
+    const { StockMovement } = await import('../src/modules/inventory/stockMovement.model.js')
+    await Promise.all([Product.syncIndexes(), StockMovement.syncIndexes()])
+    const A = String(new mongoose.Types.ObjectId()); const B = String(new mongoose.Types.ObjectId())
+    const cat = String(new mongoose.Types.ObjectId())
+    const mk = (b, name) => prods.create(b, { categoryId: cat, name, nameKey: name.toLowerCase(), unit: 'Bag', sellingRatePaise: 100 })
+    const ledger = createStockLedger({ products: prods, stockMovements: moves, clock: { now: () => Date.now() } })
+    const scope = (b, allowNegativeStock = false) => ({ businessId: b, actorUserId: null, inventory: { active: true, allowNegativeStock } })
+    const stock = async (b, id) => (await prods.findById(b, id)).stock.qtyMilli
+
+    const p = await mk(A, 'Cement'); const other = await mk(B, 'Cement')
+    await uow.run((session) => ledger.move(scope(A), { productId: p.id, deltaMilli: 5000, type: 'STOCK_IN', refType: 'MANUAL', opKey: 'seed', requestHash: 'h' }, { session }))
+    expect(await stock(A, p.id)).toBe(5000)
+
+    // 10 bills race for 5 units: exactly 5 win, the rest get INSUFFICIENT_STOCK, and stock ends at exactly 0.
+    const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => uow.run((session) => ledger.deductForBill(scope(A), `bill${i}`, [{ productId: p.id, lineNo: 1, qtyMilli: 1000 }], { session }))))
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(5)
+    expect(results.filter((r) => r.status === 'rejected').every((r) => r.reason.code === 'INSUFFICIENT_STOCK')).toBe(true)
+    expect(await stock(A, p.id)).toBe(0)
+    const won = results.findIndex((r) => r.status === 'fulfilled') // which bills won is up to the database, so pick one that did
+    const sums = await moves.sumsByProduct(A)
+    expect(sums[p.id]).toEqual({ totalMilli: 0, movements: 6 }) // reconciliation: stock == sum of movements
+
+    // A second line that cannot be served rolls back the first line too.
+    await uow.run((session) => ledger.move(scope(A), { productId: p.id, deltaMilli: 3000, type: 'STOCK_IN', refType: 'MANUAL', opKey: 'seed2' }, { session }))
+    const q = await mk(A, 'Steel')
+    await expect(uow.run((session) => ledger.deductForBill(scope(A), 'billR', [{ productId: p.id, lineNo: 1, qtyMilli: 1000 }, { productId: q.id, lineNo: 2, qtyMilli: 1000 }], { session }))).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' })
+    expect(await stock(A, p.id)).toBe(3000)
+    expect((await moves.findByRef(A, 'BILL', 'billR', 'SALE'))).toEqual([])
+
+    // A duplicate opKey is rejected, and nothing is taken from stock.
+    await expect(uow.run((session) => ledger.deductForBill(scope(A), `bill${won}`, [{ productId: p.id, lineNo: 1, qtyMilli: 1000 }], { session }))).rejects.toMatchObject({ code: 11000 })
+    expect(await stock(A, p.id)).toBe(3000)
+
+    // Void puts the stock back exactly once.
+    await uow.run((session) => ledger.deductForBill(scope(A), 'billV', [{ productId: p.id, lineNo: 1, qtyMilli: 2000 }], { session }))
+    expect(await uow.run((session) => ledger.returnForBill(scope(A), 'billV', { session }))).toHaveLength(1)
+    expect(await uow.run((session) => ledger.returnForBill(scope(A), 'billV', { session }))).toEqual([])
+    expect(await stock(A, p.id)).toBe(3000)
+
+    // Negative stock only when allowed.
+    await uow.run((session) => ledger.deductForBill(scope(A, true), 'billN', [{ productId: p.id, lineNo: 1, qtyMilli: 4000 }], { session }))
+    expect(await stock(A, p.id)).toBe(-1000)
+
+    // Another business can never move this product's stock.
+    expect(await prods.incStock(B, p.id, 1000)).toBeNull()
+    expect(await stock(B, other.id)).toBe(0)
+    await expect(uow.run((session) => ledger.move(scope(B), { productId: p.id, deltaMilli: 1000, type: 'STOCK_IN', refType: 'MANUAL', opKey: 'x' }, { session }))).rejects.toMatchObject({ status: 404 })
+
+    // Reads: newest first, filters, and per-business.
+    const page = await moves.list(A, { productId: p.id, pageSize: 3 })
+    expect(page.total).toBeGreaterThan(5)
+    expect(page.items).toHaveLength(3)
+    expect((await moves.list(A, { type: 'VOID_RETURN' })).total).toBe(1)
+    expect((await moves.list(B, {})).total).toBe(0)
+    expect(await moves.list(A, { productId: 'not-an-id' })).toEqual({ items: [], total: 0 })
+    expect(await moves.findByOpKey(B, 'seed')).toBeNull()
+
+    // History cannot be edited or deleted, and unscoped access is refused.
+    const one = await moves.findByOpKey(A, 'seed')
+    await expect(StockMovement.updateOne({ businessId: A, _id: one.id }, { $set: { deltaMilli: 1 } })).rejects.toThrow(/append-only/)
+    await expect(StockMovement.deleteMany({ businessId: A })).rejects.toThrow(/append-only/)
+    await expect(StockMovement.find({})).rejects.toThrow(/businessId/)
+
+    // Low-stock settings and the active-products stock list.
+    await prods.setLowStock(A, p.id, 9000)
+    expect((await prods.stockRows(A)).find((r) => r.id === p.id)).toMatchObject({ qtyMilli: -1000, lowStockMilli: 9000, name: 'Cement' })
+    expect((await prods.stockRows(B)).map((r) => r.id)).toEqual([other.id])
+
+    // The business inventory settings default to OFF and can be changed as one object.
+    const biz = await ctx.businesses.create({ name: 'Inv Co', slug: 'inv-co' })
+    expect(biz.inventory).toMatchObject({ enabled: false, allowNegativeStock: false, lowStockDefaultMilli: 0 })
+    const changed = await ctx.businesses.update(biz.id, { inventory: { enabled: true, allowNegativeStock: false, lowStockDefaultMilli: 2000 } })
+    expect(changed.inventory).toMatchObject({ enabled: true, lowStockDefaultMilli: 2000 })
+  })
 })
 
 describe('memory repositories (same interface)', () => {
