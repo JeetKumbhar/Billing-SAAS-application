@@ -284,7 +284,8 @@ describe('tenant-specific invoice numbering', () => {
 describe('every tenant-owned model is protected by the tenant plugin', () => {
   // Platform collections are reached only through Admin routes or with ids from the session. Anything else with a
   // businessId field is tenant-owned and MUST use tenantPlugin. Adding a new model without it fails this test.
-  const PLATFORM = new Set(['audit.model.js', 'membership.model.js', 'subscription.model.js'])
+  // imageIntent and imageCleanup are system job queues: the expiry sweep must read them across businesses, and request-time lookups pin businessId in images.repository.js.
+  const PLATFORM = new Set(['audit.model.js', 'membership.model.js', 'subscription.model.js', 'imageIntent.model.js', 'imageCleanup.model.js'])
   const files = []
   const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.model.js')) files.push([f, p]) } }
   walk(fileURLToPath(new URL('../src/modules', import.meta.url)))

@@ -1,6 +1,11 @@
 import MongoStore from 'connect-mongo'
 import mongoose from 'mongoose'
+import { createCloudinaryClient } from './modules/images/cloudinary.js'
 import { createHasher } from './lib/hasher.js'
+import { categoryRepository } from './modules/catalogue/category.repository.js'
+import { productRepository } from './modules/catalogue/product.repository.js'
+import { registerCatalogueUsage } from './modules/catalogue/catalogue.service.js'
+import { imageCleanupRepository, imageIntentRepository } from './modules/images/images.repository.js'
 import { auditRepository } from './modules/audit/audit.repository.js'
 import { counterRepository } from './modules/counters/counter.repository.js'
 import { businessRepository } from './modules/businesses/business.repository.js'
@@ -23,6 +28,8 @@ export function buildDeps(config, logger) {
       touchAfter: 60,
     })
   const memberships = membershipRepository
+  const usage = createUsageService({ memberships })
+  registerCatalogueUsage({ usage, products: productRepository })
   return {
     config,
     logger,
@@ -30,7 +37,13 @@ export function buildDeps(config, logger) {
     memberships,
     plans: planRepository,
     subscriptions: subscriptionRepository,
-    usage: createUsageService({ memberships }),
+    usage,
+    categories: categoryRepository,
+    products: productRepository,
+    imageIntents: imageIntentRepository,
+    imageCleanup: imageCleanupRepository,
+    cloudinary: config.cloudinary ? createCloudinaryClient(config.cloudinary) : null,
+    productGuards: [], // later phases add 'cannot delete: used by stock/bills' checks
     businesses: businessRepository,
     audit: auditRepository,
     counters: counterRepository,

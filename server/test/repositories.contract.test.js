@@ -195,6 +195,76 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     expect(await counterRepository.next(A, 'receipt')).toBe(1)
   })
 
+  it('Phase 22: categories, products and image bookkeeping behave on real MongoDB', async () => {
+    const { categoryRepository: cats } = await import('../src/modules/catalogue/category.repository.js')
+    const { productRepository: prods } = await import('../src/modules/catalogue/product.repository.js')
+    const { imageIntentRepository: intents, imageCleanupRepository: cleanup } = await import('../src/modules/images/images.repository.js')
+    const { Category } = await import('../src/modules/catalogue/category.model.js')
+    const { Product } = await import('../src/modules/catalogue/product.model.js')
+    const { ImageUploadIntent } = await import('../src/modules/images/imageIntent.model.js')
+    const { ImageCleanup } = await import('../src/modules/images/imageCleanup.model.js')
+    await Promise.all([Category.syncIndexes(), Product.syncIndexes(), ImageUploadIntent.syncIndexes(), ImageCleanup.syncIndexes()])
+    const A = String(new mongoose.Types.ObjectId()); const B = String(new mongoose.Types.ObjectId())
+
+    const c1 = await cats.create(A, { name: 'Cement', nameKey: 'cement' })
+    const c2 = await cats.create(A, { name: 'Steel', nameKey: 'steel' })
+    const cb = await cats.create(B, { name: 'Cement', nameKey: 'cement' }) // same name, other business
+    await expect(cats.create(A, { name: 'CEMENT', nameKey: 'cement' })).rejects.toMatchObject({ code: 11000 })
+    expect(await cats.findById(A, cb.id)).toBeNull()
+    expect((await cats.update(A, c2.id, { name: 'Steel2', nameKey: 'steel2' })).name).toBe('Steel2')
+    await expect(cats.update(A, c2.id, { name: 'Cement', nameKey: 'cement' })).rejects.toMatchObject({ code: 11000 })
+    expect((await cats.listAll(A)).map((c) => c.nameKey)).toEqual(['cement', 'steel2'])
+
+    const base = { categoryId: c1.id, unit: 'Bag', sellingRatePaise: 100 }
+    const p = await prods.create(A, { ...base, name: 'Grey Cement', nameKey: 'grey cement' })
+    expect(p).toMatchObject({ gstRateBp: null, hsn: null, version: 0, active: true, stock: { qtyMilli: 0, lowStockMilli: 0 }, image: null })
+    await expect(prods.create(A, { ...base, name: 'GREY cement', nameKey: 'grey cement' })).rejects.toMatchObject({ code: 11000 })
+    await prods.create(B, { categoryId: cb.id, unit: 'Bag', sellingRatePaise: 1, name: 'Grey Cement', nameKey: 'grey cement' })
+    const zero = await prods.create(A, { ...base, name: 'Exempt', nameKey: 'exempt', gstRateBp: 0, hsn: '2523' })
+    expect(zero.gstRateBp).toBe(0)
+
+    expect((await prods.list(A, { search: 'cem' })).items.map((x) => x.id)).toEqual([p.id])
+    expect((await prods.list(A, { search: '.*' })).total).toBe(0)
+    expect((await prods.list(A, { categoryId: c1.id, active: true, pageSize: 1 })).total).toBe(2)
+    expect(await prods.findById(A, 'not-an-id')).toBeNull()
+    expect(await prods.countsByCategory(A)).toEqual({ [c1.id]: 2 })
+
+    const u1 = await prods.updateVersioned(A, p.id, 0, { unit: 'Kg' })
+    expect(u1).toMatchObject({ unit: 'Kg', version: 1, gstRateBp: null })
+    expect(await prods.updateVersioned(A, p.id, 0, { unit: 'Ton' })).toBeNull() // stale version
+    expect(await prods.updateVersioned(B, p.id, 1, { unit: 'Ton' })).toBeNull() // other business
+    await expect(prods.updateVersioned(A, p.id, 1, { nameKey: 'exempt' })).rejects.toMatchObject({ code: 11000 })
+    expect(await prods.reassignCategory(A, c1.id, c2.id)).toBe(2)
+    expect(await prods.countByCategory(A, c2.id)).toBe(2)
+
+    const img = { publicId: 'businesses/x/products/y/abc', secureUrl: 'https://res.cloudinary.com/d/image/upload/v1/abc.jpg', format: 'jpg', bytes: 1000, width: 10, height: 10, version: 1, alt: null, uploadedAt: new Date() }
+    expect((await prods.setImage(A, p.id, { expectedPublicId: undefined, image: img })).image.bytes).toBe(1000)
+    expect(await prods.setImage(A, p.id, { expectedPublicId: undefined, image: img })).toBeNull() // compare-and-set: already has one
+    expect(await prods.imageBytes(A)).toBe(1000)
+    expect(await prods.imageBytes(B)).toBe(0)
+    expect(await prods.clearImage(A, p.id, { expectedPublicId: 'wrong' })).toBeNull()
+    expect((await prods.clearImage(A, p.id, { expectedPublicId: img.publicId })).image).toBeNull()
+    expect(await prods.remove(B, p.id)).toBe(false)
+    expect(await prods.remove(A, p.id)).toBe(true)
+
+    const soon = new Date(Date.now() - 1000)
+    const intent = await intents.create(A, { productId: p.id, publicId: 'f/1', folder: 'f', expiresAt: soon, createdBy: String(new mongoose.Types.ObjectId()) })
+    await expect(intents.create(A, { productId: p.id, publicId: 'f/1', folder: 'f', expiresAt: soon, createdBy: intent.createdBy })).rejects.toMatchObject({ code: 11000 })
+    expect(await intents.findByPublicId(B, p.id, 'f/1')).toBeNull()
+    expect((await intents.findByPublicId(A, p.id, 'f/1')).status).toBe('PENDING')
+    expect(await intents.setStatus(A, intent.id, 'USED', 'FAILED')).toBeNull() // wrong current status
+    expect((await intents.expireDue(Date.now())).map((i) => i.id)).toEqual([intent.id])
+    expect(await intents.expireDue(Date.now())).toEqual([])
+
+    await cleanup.enqueue(A, 'f/1', 'ABANDONED', Date.now())
+    await cleanup.enqueue(A, 'f/1', 'REMOVED', Date.now()) // idempotent
+    const due = await cleanup.due(Date.now())
+    expect(due.filter((j) => j.publicId === 'f/1')).toHaveLength(1)
+    await cleanup.markRetry(due[0].id, { error: 'x', nextAttemptAt: Date.now() + 60_000, failed: false })
+    expect((await cleanup.due(Date.now())).filter((j) => j.publicId === 'f/1')).toHaveLength(0)
+    await cleanup.markDone(due[0].id)
+  })
+
   it('stores audit entries', async () => {
     await ctx.audit.record({ at: new Date(), action: 'test', outcome: 'SUCCESS' })
     expect(await ctx.models.AuditLog.countDocuments({ action: 'test' })).toBe(1)

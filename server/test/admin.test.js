@@ -60,7 +60,7 @@ describe('business provisioning', () => {
     expect(blocked.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED')
     const change = await h.post(owner, '/api/v1/auth/change-password', { currentPassword: temporaryPassword, newPassword: 'my-own-new-password' })
     expect(change.status).toBe(200)
-    expect((await owner.get('/api/v1/products')).body.error.code).toBe('NOT_FOUND')
+    expect((await owner.get('/api/v1/products')).status).toBe(200) // the business routes are reachable now
   })
 
   it('can create an already-active business and can attach an existing person as owner', async () => {

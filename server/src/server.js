@@ -3,6 +3,7 @@ import { loadConfig } from './config/env.js'
 import { connectDb, disconnectDb } from './db/connection.js'
 import { buildDeps } from './deps.js'
 import { createLogger } from './lib/logger.js'
+import { createImagesService } from './modules/images/images.service.js'
 import { createSubscriptionService } from './modules/subscriptions/subscription.service.js'
 
 let config
@@ -36,6 +37,17 @@ const sweeper = setInterval(async () => {
   }
 }, 15 * 60_000)
 sweeper.unref()
+
+// Image housekeeping every 15 minutes: expire abandoned upload intents and retry queued Cloudinary deletions.
+const imageSweeper = setInterval(async () => {
+  try {
+    const r = await createImagesService(deps).sweep()
+    if (r.expiredIntents || r.deleted) logger.info(r, 'image cleanup ran')
+  } catch (err) {
+    logger.error({ err: err.message }, 'image cleanup failed')
+  }
+}, 15 * 60_000)
+imageSweeper.unref()
 
 let closing = false
 async function shutdown(signal) {

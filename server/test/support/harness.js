@@ -5,6 +5,8 @@ import { loadConfig } from '../../src/config/env.js'
 import { createHasher } from '../../src/lib/hasher.js'
 import { createLogger } from '../../src/lib/logger.js'
 import { createUsageService } from '../../src/modules/subscriptions/usage.js'
+import { registerCatalogueUsage } from '../../src/modules/catalogue/catalogue.service.js'
+import { createMemoryCatalogue, createFakeCloudinary } from './memoryCatalogue.js'
 import { createMemoryRepos, newId } from './memoryRepos.js'
 
 export const PASSWORD = 'correct-horse-battery'
@@ -21,7 +23,7 @@ export function baseEnv(over = {}) {
   }
 }
 
-export async function createHarness({ envOver, hooks } = {}) {
+export async function createHarness({ envOver, hooks, cloud = true, extraDeps = {} } = {}) {
   const time = { t: Date.now() }
   const config = loadConfig(baseEnv(envOver))
   const repos = createMemoryRepos({ now: () => time.t })
@@ -30,13 +32,16 @@ export async function createHarness({ envOver, hooks } = {}) {
   const logger = createLogger({ level: 'info', stream: { write: (line) => logLines.push(line) } })
 
   const clock = { now: () => time.t }
+  const catalogue = createMemoryCatalogue(repos.state, () => time.t)
+  const cloudinary = cloud ? createFakeCloudinary() : null
   const deps = {
-    config, logger, ...repos, hasher, clock,
+    config, logger, ...repos, ...catalogue, cloudinary, productGuards: [], ...extraDeps, hasher, clock,
     sessionStores: { business: new session.MemoryStore(), admin: new session.MemoryStore() },
     ping: async () => {},
     uow: repos.uow,
     usage: createUsageService({ memberships: repos.memberships }),
   }
+  registerCatalogueUsage({ usage: deps.usage, products: deps.products })
   const app = createApp(deps, hooks)
   const passwordHash = await hasher.hash(PASSWORD)
 
@@ -62,5 +67,5 @@ export async function createHarness({ envOver, hooks } = {}) {
   const post = (a, url, body) => a.post(url).set(HDR).send(body)
   const login = (a, identifier, password = PASSWORD, base = '/api/v1/auth') => post(a, `${base}/login`, { identifier, password })
 
-  return { app, config, repos, deps, make, agent, post, login, time, logLines, request: () => request(app) }
+  return { app, config, repos, deps, cloudinary, make, agent, post, login, time, logLines, request: () => request(app) }
 }

@@ -9,6 +9,7 @@ import { createSessionMiddleware } from './middleware/session.js'
 import { createAdminRouter } from './modules/admin/admin.routes.js'
 import { createAuthRouter } from './modules/auth/auth.routes.js'
 import { createAuthService } from './modules/auth/auth.service.js'
+import { createCatalogueRouter } from './modules/catalogue/catalogue.routes.js'
 import { createEntitlementsRouter } from './modules/subscriptions/entitlements.routes.js'
 import { requireWriteAccess } from './modules/subscriptions/entitlements.js'
 
@@ -84,6 +85,7 @@ export function createApp(deps, hooks = {}) {
   const tenant = express.Router()
   tenant.use(requireAuth, rejectClientBusinessId, tenantContext(deps), requirePasswordChanged, requireWriteAccess)
   tenant.use(createEntitlementsRouter(full))
+  tenant.use(createCatalogueRouter(full))
   hooks.registerBusinessRoutes?.(tenant)
   business.use(tenant)
   api.use(business)
