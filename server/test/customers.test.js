@@ -258,7 +258,7 @@ describe('lookup with explicit ambiguity', () => {
 
 describe('customer history stays inside the business', () => {
   it('shows an empty summary and statement until bills exist', async () => {
-    const { A, make } = await world()
+    const { A, make } = await world({ extraDeps: { customerHistory: undefined } })
     const c = await make(A)
     expect((await get(A, A.owner, `/customers/${c.id}`)).body.data.summary).toEqual({ billCount: 0, totalBilledPaise: 0, paidPaise: 0, outstandingPaise: 0, source: 'NO_BILL_HISTORY' })
     expect((await get(A, A.owner, `/customers/${c.id}/statement`)).body).toMatchObject({ data: [], meta: { total: 0, source: 'NO_BILL_HISTORY' } })

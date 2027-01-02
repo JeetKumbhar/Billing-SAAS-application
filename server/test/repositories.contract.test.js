@@ -396,6 +396,118 @@ describe.skipIf(!run)('MongoDB repositories', () => {
     await uow.run((session) => repo.create(A, { name: 'Draft Three', nameKey: 'draft three', mobile: '9000077777' }, { session }))
     expect((await repo.findByMobile(A, '9000077777')).name).toBe('Draft Three')
   })
+
+  it('Phase 25: bill numbers are unique and gap-free under races, a failed bill rolls everything back, and void/aggregations behave on real MongoDB', async () => {
+    const { billRepository: bills } = await import('../src/modules/bills/bill.repository.js')
+    const { Bill } = await import('../src/modules/bills/bill.model.js')
+    const { customerRepository: custs } = await import('../src/modules/customers/customer.repository.js')
+    const { Customer } = await import('../src/modules/customers/customer.model.js')
+    const { productRepository: prods } = await import('../src/modules/catalogue/product.repository.js')
+    const { stockMovementRepository: moves } = await import('../src/modules/inventory/stock.repository.js')
+    const { createStockLedger } = await import('../src/modules/inventory/stock.ledger.js')
+    const { counterRepository: counters } = await import('../src/modules/counters/counter.repository.js')
+    const { mongoUnitOfWork: uow } = await import('../src/db/uow.js')
+    await Bill.syncIndexes(); await Customer.syncIndexes()
+    const oid = () => String(new mongoose.Types.ObjectId())
+    const A = oid(); const B = oid(); const cat = oid(); const cust = oid(); const prod = oid()
+    const ledger = createStockLedger({ products: prods, stockMovements: moves, clock: { now: () => Date.now() } })
+    const scope = { businessId: A, actorUserId: null, inventory: { active: true, allowNegativeStock: false } }
+
+    const line = (productId, name = 'Cement') => ({ lineNo: 1, productId, nameSnapshot: name, unitSnapshot: 'Bag', qtyMilli: 1000, defaultRatePaise: 1000, appliedRatePaise: 1000, taxablePaise: 1000, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, taxPaise: 0, lineTotalPaise: 1000 })
+    const data = (over = {}) => ({
+      number: 'INV-1', numberSeq: 1, series: 'INV', date: '2027-01-02', invoiceType: 'NON_GST', customerId: cust,
+      customerSnapshot: { name: 'Anil' }, sellerSnapshot: { name: 'Demo' }, placeOfSupply: null, supplyType: null,
+      items: [line(prod)], itemCount: 1, taxSummary: [], subtotalPaise: 1000, taxTotalPaise: 0, totalPaise: 1000,
+      roundingRule: 'LINE_HALF_UP_ODD_PAISA_TO_SGST_v1', paidPaise: 0, duePaise: 1000, ...over,
+    })
+    // Allocate the next number inside the caller's transaction, like the real service does.
+    const issue = (businessId, extra = {}, fail = false) => uow.run(async (session) => {
+      const seq = await counters.next(businessId, 'invoice:INV', { session })
+      const b = await bills.create(businessId, data({ number: `INV-${seq}`, numberSeq: seq, ...extra }), { session })
+      if (fail) throw new Error('later step failed')
+      return b
+    })
+
+    // 1. 15 parallel creations: every number is unique, and the sequence has no gaps.
+    const made = await Promise.all(Array.from({ length: 15 }, () => issue(A)))
+    expect(new Set(made.map((b) => b.number)).size).toBe(15)
+    expect(made.map((b) => b.numberSeq).sort((x, y) => x - y)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1))
+    // Numbers are per business.
+    expect((await issue(B)).numberSeq).toBe(1)
+
+    // 2. A failed bill consumes no number (the counter rolls back too) and leaves no row.
+    await expect(issue(A, {}, true)).rejects.toThrow('later step failed')
+    expect((await issue(A)).numberSeq).toBe(16)
+    expect((await bills.list(A, {})).total).toBe(16)
+
+    // 3. Unique keys: duplicate number, duplicate series+seq, duplicate idempotency key (only within one business).
+    await expect(bills.create(A, data({ number: 'INV-1', numberSeq: 99 }))).rejects.toMatchObject({ code: 11000 })
+    await expect(bills.create(A, data({ number: 'INV-X', numberSeq: 1 }))).rejects.toMatchObject({ code: 11000 })
+    await bills.create(A, data({ number: 'INV-K1', numberSeq: 101, idempotencyKey: 'k-1', requestHash: 'h' }))
+    await expect(bills.create(A, data({ number: 'INV-K2', numberSeq: 102, idempotencyKey: 'k-1' }))).rejects.toMatchObject({ code: 11000 })
+    await bills.create(B, data({ number: 'INV-K1', numberSeq: 101, idempotencyKey: 'k-1' }))
+    expect((await bills.findByIdempotencyKey(A, 'k-1')).number).toBe('INV-K1')
+    expect(await bills.findByIdempotencyKey(oid(), 'k-1')).toBeNull()
+
+    // 4. A whole bill (customer + counter + stock + bill) rolls back together when the last step fails.
+    const p = await prods.create(A, { categoryId: cat, name: 'Rollback Item', nameKey: 'rollback item', unit: 'Bag', sellingRatePaise: 100 })
+    await uow.run((session) => ledger.move(scope, { productId: p.id, deltaMilli: 5000, type: 'STOCK_IN', refType: 'MANUAL', opKey: 'p25-seed' }, { session }))
+    const before = (await counters.next(A, 'invoice:INV')) // peek by consuming; compare after
+    await expect(uow.run(async (session) => {
+      await custs.create(A, { name: 'Ghost', nameKey: 'ghost', mobile: '9000099999' }, { session })
+      const seq = await counters.next(A, 'invoice:INV', { session })
+      await ledger.deductForBill(scope, 'ghost-bill', [{ productId: p.id, lineNo: 1, qtyMilli: 2000 }], { session })
+      await bills.create(A, data({ number: `INV-${seq}`, numberSeq: seq, items: [line(p.id)] }), { session })
+      throw new Error('boom')
+    })).rejects.toThrow('boom')
+    expect(await custs.findByMobile(A, '9000099999')).toBeNull()
+    expect((await prods.findById(A, p.id)).stock.qtyMilli).toBe(5000)
+    expect(await counters.next(A, 'invoice:INV')).toBe(before + 1) // only our own two peeks moved it
+
+    // 5. void: conditional on FINAL and unpaid, applies once, and the repository itself refuses a paid bill.
+    const unpaid = await issue(A)
+    const paid = await issue(A, { paidPaise: 400, duePaise: 600, paymentStatus: 'PARTIAL' })
+    const at = new Date(); const by = oid()
+    expect(await bills.markVoid(A, paid.id, { by, reason: 'x', at })).toBeNull() // paid: untouched
+    expect((await bills.findById(A, paid.id)).status).toBe('FINAL')
+    expect(await bills.markVoid(B, unpaid.id, { by, reason: 'x', at })).toBeNull() // other business
+    const voided = await bills.markVoid(A, unpaid.id, { by, reason: 'Wrong customer', at })
+    expect(voided).toMatchObject({ status: 'VOID', voidReason: 'Wrong customer', version: 1 })
+    expect(await bills.markVoid(A, unpaid.id, { by, reason: 'again', at })).toBeNull() // only once
+    expect(await bills.markVoid(A, 'not-an-id', { by, reason: 'x', at })).toBeNull()
+
+    // 6. Reads: search and filters cast correctly under sanitizeFilter; list rows leave out the lines; tenant scope.
+    const row = (await bills.list(A, { pageSize: 1 })).items[0]
+    expect(row.items).toBeUndefined()
+    expect((await bills.findById(A, paid.id)).items).toHaveLength(1)
+    expect((await bills.list(A, { search: 'anil' })).total).toBeGreaterThan(0)
+    expect((await bills.list(A, { search: '.*' })).total).toBe(0) // regex characters are literal
+    expect((await bills.list(A, { search: 'INV-K1' })).total).toBe(1)
+    expect((await bills.list(B, { search: 'Anil' })).total).toBe(2)
+    expect(await bills.findById(B, paid.id)).toBeNull()
+
+    // 7. Aggregations: frequently-sold counts distinct FINAL bills; customer totals ignore void bills.
+    const since = Date.now() - 86_400_000
+    const counts = await bills.productBillCounts(A, { since })
+    expect(counts.find((c) => c.productId === prod).billCount).toBe(await Bill.countDocuments({ businessId: A, status: 'FINAL', 'items.productId': prod }))
+    expect((await bills.productBillCounts(B, { since })).find((c) => c.productId === prod).billCount).toBe(2)
+    const totals = await bills.customerTotals(A, cust)
+    expect(totals.totalBilledPaise).toBe(1000 * totals.billCount)
+    expect(totals.paidPaise).toBe(400)
+    expect(await bills.customerTotals(A, oid())).toEqual({ billCount: 0, totalBilledPaise: 0, paidPaise: 0 })
+    expect(await bills.existsWithProduct(A, prod)).toBe(true)
+    expect(await bills.existsWithProduct(B, oid())).toBe(false)
+    expect(await bills.countSince(A, new Date(since))).toBeGreaterThanOrEqual(19) // void bills still count towards the monthly limit
+
+    // 8. Immutability and no deletion.
+    await Bill.updateOne({ businessId: A, _id: paid.id }, { $set: { totalPaise: 1, number: 'HACK' } })
+    const kept = await bills.findById(A, paid.id)
+    expect(kept.totalPaise).toBe(1000)
+    expect(kept.number).toBe(paid.number)
+    await expect(Bill.deleteMany({ businessId: A })).rejects.toThrow(/cannot be deleted/)
+    await expect(Bill.deleteOne({ businessId: A, _id: paid.id })).rejects.toThrow(/cannot be deleted/)
+    await expect(Bill.find({})).rejects.toThrow(/businessId/)
+  })
 })
 
 describe('memory repositories (same interface)', () => {

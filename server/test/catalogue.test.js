@@ -241,9 +241,14 @@ const salesHistory = { async productBillCounts(businessId, { since }) { sales.se
 
 describe('Frequently Sold', () => {
   it('is empty with no bill history and never invents a list', async () => {
-    const { A, cat, prod } = await world()
+    const { A, cat, prod } = await world(undefined, { extraDeps: { salesHistory: undefined } }) // no bills module wired
     await prod(A, (await cat(A)).id)
     expect((await A.owner.get('/api/v1/products/frequently-sold')).body).toEqual({ data: [], meta: { windowDays: 30, source: 'NO_BILL_HISTORY' } })
+  })
+  it('is empty for a business that has not made any bills yet', async () => {
+    const { A, cat, prod } = await world()
+    await prod(A, (await cat(A)).id)
+    expect((await A.owner.get('/api/v1/products/frequently-sold')).body).toEqual({ data: [], meta: { windowDays: 30, source: 'BILLS' } })
   })
   it('ranks by distinct bills from this business history only, skipping inactive and unsellable products', async () => {
     const { h, A, B, cat, prod } = await world(undefined, { extraDeps: { salesHistory } })

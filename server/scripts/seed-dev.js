@@ -17,6 +17,16 @@ if (password.length < config.security.minPasswordLength) throw new Error('Set SE
 await connectDb(config.mongoUri, createLogger({ level: 'warn' }))
 let business = await Business.findOne({ slug: 'demo-traders' })
 business ??= await Business.create({ name: 'Demo Traders (fictional)', slug: 'demo-traders', status: 'ACTIVE' })
+// Fictional seller details so the demo business can issue GST and Non-GST bills. Not a real GSTIN, PAN or bank account.
+// Only filled in when still empty, so owner edits (Phase 28) are never overwritten.
+if (!business.gst?.gstin) {
+  await Business.updateOne({ _id: business._id }, { $set: {
+    proprietor: 'Demo Proprietor', tagline: 'Building materials (fictional)',
+    invoice: { prefix: 'DT', paymentTerms: 'Payment due as agreed.', lateInterestClause: '', notes: '' },
+    bank: { bankName: 'Demo Bank', accountMasked: 'XXXX0000', ifsc: 'DEMO0000000' },
+    gst: { enabled: true, gstin: '27ABCDE1234F1Z5', legalName: 'Demo Traders (fictional)', address: '1 Demo Road, Pune, Maharashtra', stateCode: '27' },
+  } })
+}
 let owner = await User.findOne({ email: 'owner@demo.invalid' })
 owner ??= await User.create({ name: 'Demo Owner', email: 'owner@demo.invalid', passwordHash: await createHasher(config.security.argon2).hash(password) })
 await Membership.updateOne(

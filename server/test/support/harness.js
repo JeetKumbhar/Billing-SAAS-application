@@ -5,6 +5,9 @@ import { loadConfig } from '../../src/config/env.js'
 import { createHasher } from '../../src/lib/hasher.js'
 import { createLogger } from '../../src/lib/logger.js'
 import { createUsageService } from '../../src/modules/subscriptions/usage.js'
+import { createMemoryBills } from './memoryBills.js'
+import { billProductGuard, createCustomerHistory, createSalesHistory } from '../../src/modules/bills/bill.integration.js'
+import { registerBillUsage } from '../../src/modules/bills/bill.service.js'
 import { createMemoryCustomers } from './memoryCustomers.js'
 import { createMemoryInventory } from './memoryInventory.js'
 import { stockProductGuard } from '../../src/modules/inventory/stock.ledger.js'
@@ -38,15 +41,17 @@ export async function createHarness({ envOver, hooks, cloud = true, extraDeps = 
   const catalogue = createMemoryCatalogue(repos.state, () => time.t)
   const inventory = createMemoryInventory(repos.state)
   const customers = createMemoryCustomers(repos.state, () => time.t)
+  const billsRepo = createMemoryBills(repos.state, () => time.t).bills
   const cloudinary = cloud ? createFakeCloudinary() : null
   const deps = {
-    config, logger, ...repos, ...catalogue, ...inventory, ...customers, cloudinary, productGuards: [stockProductGuard(inventory.stockMovements)], ...extraDeps, hasher, clock,
+    config, logger, ...repos, ...catalogue, ...inventory, ...customers, bills: billsRepo, salesHistory: createSalesHistory(billsRepo), customerHistory: createCustomerHistory(billsRepo), cloudinary, productGuards: [stockProductGuard(inventory.stockMovements), billProductGuard(billsRepo)], ...extraDeps, hasher, clock,
     sessionStores: { business: new session.MemoryStore(), admin: new session.MemoryStore() },
     ping: async () => {},
     uow: repos.uow,
     usage: createUsageService({ memberships: repos.memberships }),
   }
   registerCatalogueUsage({ usage: deps.usage, products: deps.products })
+  registerBillUsage({ usage: deps.usage, bills: deps.bills, clock: deps.clock, businesses: deps.businesses })
   const app = createApp(deps, hooks)
   const passwordHash = await hasher.hash(PASSWORD)
 

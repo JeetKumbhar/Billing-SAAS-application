@@ -10,6 +10,7 @@ import { createAdminRouter } from './modules/admin/admin.routes.js'
 import { createAuthRouter } from './modules/auth/auth.routes.js'
 import { createAuthService } from './modules/auth/auth.service.js'
 import { createCatalogueRouter } from './modules/catalogue/catalogue.routes.js'
+import { createBillRouter } from './modules/bills/bill.routes.js'
 import { createCustomerRouter } from './modules/customers/customer.routes.js'
 import { createInventoryRouter } from './modules/inventory/inventory.routes.js'
 import { createEntitlementsRouter } from './modules/subscriptions/entitlements.routes.js'
@@ -90,6 +91,7 @@ export function createApp(deps, hooks = {}) {
   tenant.use(createCatalogueRouter(full))
   tenant.use(createInventoryRouter(full))
   tenant.use(createCustomerRouter(full))
+  tenant.use(createBillRouter(full))
   hooks.registerBusinessRoutes?.(tenant)
   business.use(tenant)
   api.use(business)

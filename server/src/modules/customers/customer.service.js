@@ -149,7 +149,7 @@ export function createCustomerService(deps) {
     async statement(actor, id, query) {
       const c = await customers.findById(actor.businessId, id)
       if (!c) throw errors.notFound('Customer not found.')
-      if (!deps.customerHistory) return { data: [], meta: { page: query.page, pageSize: query.pageSize, total: 0, source: 'NO_BILL_HISTORY', customer: { id: c.id, name: c.name } } }
+      if (typeof deps.customerHistory?.statement !== 'function') return { data: [], meta: { page: query.page, pageSize: query.pageSize, total: 0, source: 'NO_BILL_HISTORY', customer: { id: c.id, name: c.name } } }
       const { items, total, totals } = await deps.customerHistory.statement(actor.businessId, c.id, query)
       return { data: items, meta: { page: query.page, pageSize: query.pageSize, total, totals: totals ?? null, source: 'BILLS', customer: { id: c.id, name: c.name } } }
     },
